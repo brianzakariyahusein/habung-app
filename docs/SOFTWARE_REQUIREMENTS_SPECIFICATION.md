@@ -417,136 +417,22 @@ The exact matching logic shall be specified during technical design.
 
 # 6. Data Requirements
 
-The system is expected to manage the following primary data entities.
+The system is expected to manage the following primary data entities. Detailed column types, constraints, and indexes are defined in TDD §5.2.
 
-## 6.1 User
-
-- User ID
-- Name
-- Email
-- Authentication information
-- Profile preferences
-- Onboarding personalization information (optional)
-- Created date
-
-## 6.2 Financial Account
-
-- Account ID
-- User ID
-- Account name
-- Account type (bank, e-wallet, cash, other)
-- Initial balance
-- Initialization date
-- Current status
-
-## 6.3 Transaction
-
-- Transaction ID
-- User ID
-- Account ID
-- Amount
-- Transaction type
-- Transaction date
-- Category ID
-- Description/notes
-- Input source
-- Processing status
-- Transfer group/reference, where applicable
-- Source reference and extraction confidence, where applicable
-- Categorization confidence/reference, where applicable
-- Receipt attachment reference, where applicable
-- Created date
-- Updated date
-
-## 6.4 Historical Transaction
-
-- Historical Transaction ID
-- User ID
-- Imported file reference / import batch
-- Account reference, where applicable
-- Amount
-- Transaction type
-- Transaction date
-- Category
-- Description
-
-## 6.5 Budget
-
-- Budget ID
-- User ID
-- Category ID
-- Budget amount
-- Period type (daily, weekly, monthly)
-- Effective period/start and end date
-- Created date
-
-## 6.6 Category
-
-- Category ID
-- User ID (null for system categories)
-- Category name
-- Category type
-- Category description
-- Custom category indicator
-- Status
-
-## 6.7 Integration Source
-
-- Integration ID
-- User ID
-- Provider
-- Integration type
-- Authorization status
-- Last synchronization date
-
-## 6.8 Receipt Attachment
-
-- Attachment ID
-- Transaction ID
-- User ID
-- Storage reference
-- File type and size
-- OCR extraction status/result reference
-- Created date
-
-## 6.9 Savings Goal
-
-- Savings Goal ID
-- User ID
-- Name
-- Target amount
-- Optional target date
-- Planned contribution amount and period
-- Status
-- Created date
-
-## 6.10 Savings Contribution
-
-- Contribution ID
-- Savings Goal ID
-- User ID
-- Amount
-- Contribution date
-- Status
-- Created date
-
-## 6.11 Categorization Feedback
-
-- Feedback ID
-- User ID
-- Transaction reference
-- Suggested category
-- Confirmed/corrected category
-- Merchant/description pattern reference
-- Created date
-
-## 6.12 Reminder and Notification Preferences
-
-- User ID
-- Reminder type
-- Enabled flag
-- Preferred time/timezone
-- Updated date
+| Entity | Required Data Elements | Notes |
+|---|---|---|
+| User | User ID; name; email; authentication information; profile preferences; optional onboarding personalization information; created date | Supports FR-001–FR-005. |
+| Financial Account | Account ID; user ID; account name; account type (bank, e-wallet, cash, other); initial balance; initialization date; current status | Supports FR-006–FR-012 and balance rules in §4.1–§4.2. |
+| Transaction | Transaction ID; user ID; account ID; amount; transaction type; transaction date; category ID; description/notes; input source; processing status; transfer group/reference; source reference and extraction confidence; categorization confidence/reference; receipt attachment reference; created date; updated date | Operational and Pending Review transactions. Pending transactions must be distinguishable and excluded from balances until posted. |
+| Historical Transaction | Historical transaction ID; user ID; imported file reference/import batch; account reference; amount; transaction type; transaction date; category; description | Stored separately from operational transactions; analysis-only. |
+| Budget | Budget ID; user ID; category ID; budget amount; period type (daily, weekly, monthly); effective period/start and end date; created date | Supports budget utilization, status, and alerts. |
+| Category | Category ID; user ID (null for system categories); category name; category type; category description; custom category indicator; status | Supports both system and custom categories. |
+| Integration Source | Integration ID; user ID; provider; integration type; authorization status; last synchronization date | Stores authorized integration metadata; tokens are sensitive data. |
+| Receipt Attachment | Attachment ID; transaction ID; user ID; storage reference; file type and size; OCR extraction status/result reference; created date | Access-controlled private storage; may exist before being linked to a transaction. |
+| Savings Goal | Savings goal ID; user ID; name; target amount; optional target date; planned contribution amount and period; status; created date | Tracking only; does not modify account balances by itself. |
+| Savings Contribution | Contribution ID; savings goal ID; user ID; amount; contribution date; status; created date | Confirmed contributions drive progress calculation; no automatic ledger effect. |
+| Categorization Feedback | Feedback ID; user ID; transaction reference; suggested category; confirmed/corrected category; merchant/description pattern reference; created date | Used to improve categorization of similar future transactions. |
+| Reminder and Notification Preferences | User ID; reminder type; enabled flag; preferred time/timezone; updated date | Used for evening reminders, budget alerts, new transaction notices, and savings progress notices. |
 
 The final database schema and relationships shall be defined in the Technical Design Document.
 
@@ -591,29 +477,31 @@ The final database schema and relationships shall be defined in the Technical De
 
 The MVP shall be considered functionally acceptable when the following conditions are met:
 
-1. A user can register and complete the required onboarding flow.
-2. A user can create multiple financial accounts and set initial balances.
-3. A user can manually record income, expenses, and internal transfers.
-4. Account balances are calculated correctly based on posted operational transactions.
-5. Supported notifications can be detected and processed after the user grants Notification Access.
-6. Supported transaction emails can be retrieved through an authorized email integration.
-7. Uncertain detected transactions are placed in Pending Review and do not affect balances before confirmation.
-8. Reliable detected transactions can be recorded automatically without requiring manual confirmation.
-9. Potential duplicate transactions are checked before operational recording.
-10. Users can import supported historical transaction files.
-11. Historical transactions do not affect account balances or operational income and expense totals.
-12. Supported operational and historical transactions can be categorized automatically.
-13. Users can create custom categories, and correct transaction categories manually.
-14. Users can create budgets with daily, weekly, or monthly periods and view budget utilization and alerts.
-15. The dashboard displays account balances, income, expenses, category summaries, cash flow, and savings goal progress.
-16. The system can generate basic AI-powered financial insights, budget recommendations, and reminders from available data.
-17. Core manual finance-management functionality remains usable when external integrations are unavailable.
-18. Users can capture or select receipt/bill photos, extract details via OCR to prefill drafts, review or edit results, and attach receipts to transactions.
-19. User category confirmations and corrections are used as reference for similar future transactions and remain overrideable.
-20. Users can create savings goals and track progress without automatically changing account balances.
-21. Cash withdrawals are recorded as transfers to Cash and are not counted as expenses until confirmed cash spending is recorded.
-22. Users receive reminders for uncategorized transactions, including evening reminders when enabled, and can configure reminder preferences.
-23. Users can view and manage receipt attachments within transaction details.
+| ID | Acceptance Criterion |
+|---|---|
+| AC-01 | A user can register and complete the required onboarding flow. |
+| AC-02 | A user can create multiple financial accounts and set initial balances. |
+| AC-03 | A user can manually record income, expenses, and internal transfers. |
+| AC-04 | Account balances are calculated correctly based on posted operational transactions. |
+| AC-05 | Supported notifications can be detected and processed after the user grants Notification Access. |
+| AC-06 | Supported transaction emails can be retrieved through an authorized email integration. |
+| AC-07 | Uncertain detected transactions are placed in Pending Review and do not affect balances before confirmation. |
+| AC-08 | Reliable detected transactions can be recorded automatically without requiring manual confirmation. |
+| AC-09 | Potential duplicate transactions are checked before operational recording. |
+| AC-10 | Users can import supported historical transaction files. |
+| AC-11 | Historical transactions do not affect account balances or operational income and expense totals. |
+| AC-12 | Supported operational and historical transactions can be categorized automatically. |
+| AC-13 | Users can create custom categories and correct transaction categories manually. |
+| AC-14 | Users can create budgets with daily, weekly, or monthly periods and view budget utilization and alerts. |
+| AC-15 | The dashboard displays account balances, income, expenses, category summaries, cash flow, and savings goal progress. |
+| AC-16 | The system can generate basic AI-powered financial insights, budget recommendations, and reminders from available data. |
+| AC-17 | Core manual finance-management functionality remains usable when external integrations are unavailable. |
+| AC-18 | Users can capture or select receipt/bill photos, extract details via OCR to prefill drafts, review or edit results, and attach receipts to transactions. |
+| AC-19 | User category confirmations and corrections are used as reference for similar future transactions and remain overrideable. |
+| AC-20 | Users can create savings goals and track progress without automatically changing account balances. |
+| AC-21 | Cash withdrawals are recorded as transfers to Cash and are not counted as expenses until confirmed spending is recorded. |
+| AC-22 | Users receive reminders for uncategorized transactions, including evening reminders when enabled, and can configure reminder preferences. |
+| AC-23 | Users can view and manage receipt attachments within transaction details. |
 
 ---
 

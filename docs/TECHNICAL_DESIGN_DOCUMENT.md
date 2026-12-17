@@ -119,13 +119,15 @@ Post-MVP items (investment monitoring, voice input, customizable interface, conv
 
 ### 3.2 Architecture Decision Records (Summary)
 
-- **ADR-001 — Server-authoritative ledger with offline-first client.** Android keeps a local cache and outbox for manual entry; server validates and is the source of truth for balances. Amounts are never computed only on-device for final reporting.
-- **ADR-002 — Separate operational and historical storage.** Historical transactions live in dedicated tables and never enter ledger/balance queries. This enforces PRD/SRS rules structurally rather than by UI filtering.
-- **ADR-003 — Pending Review as a transaction status.** Detection creates a transaction row with `status = PENDING_REVIEW`; all balance, budget, dashboard, and deduction queries filter `status = POSTED`.
-- **ADR-004 — Config-driven parsers and confidence thresholds.** Parser versions, allowed packages, and threshold values are stored in configuration/feature flags so calibration changes do not require app releases.
-- **ADR-005 — OCR text parsed server-side, image stored as attachment.** On-device OCR reduces cloud image exposure; field extraction rules and versioning remain centralized on the backend.
-- **ADR-006 — Transfers/cash withdrawals as paired ledger rows.** A `transfer_group_id` links transfer-out and transfer-in rows; both post or both fail atomically.
-- **ADR-007 — Analytics/AI derived from posted operational data only.** Historical data may inform personalization, but operational reports and balances never include historical rows.
+| ADR | Decision | Rationale / Consequences |
+|---|---|---|
+| ADR-001 | Server-authoritative ledger with offline-first client | Android keeps a local cache and outbox for manual entry; server validates and is the source of truth for balances. Amounts are never computed only on-device for final reporting. |
+| ADR-002 | Separate operational and historical storage | Historical transactions live in dedicated tables and never enter ledger/balance queries. This enforces PRD/SRS rules structurally rather than by UI filtering. |
+| ADR-003 | Pending Review as a transaction status | Detection creates a transaction row with `status = PENDING_REVIEW`; all balance, budget, dashboard, and deduction queries filter `status = POSTED`. |
+| ADR-004 | Config-driven parsers and confidence thresholds | Parser versions, allowed packages, and threshold values are stored in configuration/feature flags so calibration changes do not require app releases. |
+| ADR-005 | OCR text parsed server-side, image stored as attachment | On-device OCR reduces cloud image exposure; field extraction rules and versioning remain centralized on the backend. |
+| ADR-006 | Transfers/cash withdrawals as paired ledger rows | A `transfer_group_id` links transfer-out and transfer-in rows; both post or both fail atomically. |
+| ADR-007 | Analytics/AI derived from posted operational data only | Historical data may inform personalization, but operational reports and balances never include historical rows. |
 
 ---
 
@@ -162,252 +164,350 @@ Post-MVP items (investment monitoring, voice input, customizable interface, conv
 ### 5.2 Core Tables
 
 #### `users`
-- `id` UUID PK
-- `email` CITEXT UNIQUE NOT NULL
-- `password_hash` TEXT NULL (null for federated-only accounts)
-- `status` ENUM(`ACTIVE`,`DISABLED`) NOT NULL
-- `created_at`, `updated_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `email` | CITEXT | UNIQUE, NOT NULL |
+| `password_hash` | TEXT | NULL (null for federated-only accounts) |
+| `status` | ENUM(`ACTIVE`,`DISABLED`) | NOT NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
 
 #### `user_profiles`
-- `user_id` UUID PK/FK users
-- `display_name` TEXT
-- `onboarding_completed_at` TIMESTAMPTZ NULL
-- `residence_location` TEXT NULL
-- `daily_needs_notes` TEXT NULL
-- `created_at`, `updated_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `user_id` | UUID | PK, FK → `users.id` |
+| `display_name` | TEXT | NULL |
+| `onboarding_completed_at` | TIMESTAMPTZ | NULL |
+| `residence_location` | TEXT | NULL |
+| `daily_needs_notes` | TEXT | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
 
 #### `user_preferences`
-- `user_id` UUID PK/FK users
-- `timezone` TEXT NOT NULL DEFAULT `Asia/Jakarta`
-- `currency` CHAR(3) NOT NULL DEFAULT `IDR`
-- `week_start` ENUM(`MONDAY`,`SUNDAY`) NOT NULL DEFAULT `MONDAY`
-- `locale` TEXT NOT NULL DEFAULT `id-ID`
-- `updated_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `user_id` | UUID | PK, FK → `users.id` |
+| `timezone` | TEXT | NOT NULL, default `Asia/Jakarta` |
+| `currency` | CHAR(3) | NOT NULL, default `IDR` |
+| `week_start` | ENUM(`MONDAY`,`SUNDAY`) | NOT NULL, default `MONDAY` |
+| `locale` | TEXT | NOT NULL, default `id-ID` |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
 
 #### `reminder_preferences`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `type` ENUM(`UNCATEGORIZED_EVENING`,`BUDGET_ALERT`,`NEW_TRANSACTION`,`SAVINGS_PROGRESS`) NOT NULL
-- `enabled` BOOLEAN NOT NULL DEFAULT true
-- `preferred_time` TIME NULL (e.g. 20:00 for evening reminder)
-- `updated_at`
-- UNIQUE(`user_id`,`type`)
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `type` | ENUM(`UNCATEGORIZED_EVENING`,`BUDGET_ALERT`,`NEW_TRANSACTION`,`SAVINGS_PROGRESS`) | NOT NULL |
+| `enabled` | BOOLEAN | NOT NULL, default `true` |
+| `preferred_time` | TIME | NULL (e.g. `20:00` for evening reminder) |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+Constraint: UNIQUE(`user_id`, `type`).
 
 #### `accounts`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `name` TEXT NOT NULL
-- `type` ENUM(`BANK`,`EWALLET`,`CASH`,`OTHER`) NOT NULL
-- `currency` CHAR(3) NOT NULL DEFAULT `IDR`
-- `initial_balance_minor` BIGINT NOT NULL
-- `initial_balance_date` TIMESTAMPTZ NOT NULL (date boundary in user timezone)
-- `current_balance_minor` BIGINT NOT NULL (transactionally maintained cache; see §6.1)
-- `status` ENUM(`ACTIVE`,`ARCHIVED`) NOT NULL DEFAULT `ACTIVE`
-- `version` INTEGER NOT NULL DEFAULT 1 (optimistic concurrency)
-- `created_at`, `updated_at`, `archived_at`
-- Index: `(user_id, status)`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `name` | TEXT | NOT NULL |
+| `type` | ENUM(`BANK`,`EWALLET`,`CASH`,`OTHER`) | NOT NULL |
+| `currency` | CHAR(3) | NOT NULL, default `IDR` |
+| `initial_balance_minor` | BIGINT | NOT NULL |
+| `initial_balance_date` | TIMESTAMPTZ | NOT NULL; date boundary in user timezone |
+| `current_balance_minor` | BIGINT | NOT NULL; transactionally maintained cache (see §6.1) |
+| `status` | ENUM(`ACTIVE`,`ARCHIVED`) | NOT NULL, default `ACTIVE` |
+| `version` | INTEGER | NOT NULL, default `1`; optimistic concurrency |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
+| `archived_at` | TIMESTAMPTZ | NULL |
+
+Index: `(user_id, status)`.
 
 #### `categories`
-- `id` UUID PK
-- `user_id` UUID NULL (NULL = system category)
-- `name` TEXT NOT NULL
-- `type` ENUM(`INCOME`,`EXPENSE`) NOT NULL
-- `description` TEXT NULL
-- `is_custom` BOOLEAN NOT NULL DEFAULT false
-- `status` ENUM(`ACTIVE`,`ARCHIVED`) NOT NULL DEFAULT `ACTIVE`
-- `created_at`, `updated_at`
-- Unique partial index on `(COALESCE(user_id, '00000000-0000-0000-0000-000000000000'), lower(name), type)` where `status = 'ACTIVE'` to avoid duplicate active categories per owner.
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | NULL, FK → `users.id`; NULL means system category |
+| `name` | TEXT | NOT NULL |
+| `type` | ENUM(`INCOME`,`EXPENSE`) | NOT NULL |
+| `description` | TEXT | NULL |
+| `is_custom` | BOOLEAN | NOT NULL, default `false` |
+| `status` | ENUM(`ACTIVE`,`ARCHIVED`) | NOT NULL, default `ACTIVE` |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+Constraint: unique partial index on `(COALESCE(user_id, '00000000-0000-0000-0000-000000000000'), lower(name), type)` where `status = 'ACTIVE'` to avoid duplicate active categories per owner.
 
 #### `transactions` (operational and pending only)
-- `id` UUID PK
-- `user_id` UUID FK users
-- `account_id` UUID FK accounts
-- `type` ENUM(`INCOME`,`EXPENSE`,`TRANSFER_OUT`,`TRANSFER_IN`) NOT NULL
-- `amount_minor` BIGINT NOT NULL CHECK (`amount_minor > 0`)
-- `currency` CHAR(3) NOT NULL
-- `occurred_at` TIMESTAMPTZ NOT NULL
-- `description` TEXT NULL
-- `notes` TEXT NULL
-- `category_id` UUID NULL FK categories
-- `status` ENUM(`PENDING_REVIEW`,`POSTED`,`VOIDED`) NOT NULL
-- `source` ENUM(`MANUAL`,`NOTIFICATION`,`EMAIL`,`RECEIPT`) NOT NULL
-- `transfer_group_id` UUID NULL (both transfer rows share this)
-- `source_integration_id` UUID NULL FK integration_sources
-- `source_reference` TEXT NULL
-- `extraction_confidence` NUMERIC(5,4) NULL
-- `extraction_metadata` JSONB NULL (parser version, field confidences, source package/sender summary — no full email bodies)
-- `categorization_source` ENUM(`SYSTEM_DEFAULT`,`USER_CORRECTED`,`LEARNED_RULE`,`AI`) NULL
-- `categorization_confidence` NUMERIC(5,4) NULL
-- `uncategorized` BOOLEAN NOT NULL DEFAULT false
-- `duplicate_of_transaction_id` UUID NULL FK transactions
-- `client_mutation_id` UUID NULL
-- `posted_at`, `voided_at`
-- `created_at`, `updated_at`
-- Unique: `(user_id, client_mutation_id)` where not null.
-- Unique: `(user_id, transfer_group_id, type)` where `transfer_group_id` is not null (one out + one in per group).
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `account_id` | UUID | FK → `accounts.id`, NOT NULL |
+| `type` | ENUM(`INCOME`,`EXPENSE`,`TRANSFER_OUT`,`TRANSFER_IN`) | NOT NULL |
+| `amount_minor` | BIGINT | NOT NULL, CHECK (`amount_minor > 0`) |
+| `currency` | CHAR(3) | NOT NULL |
+| `occurred_at` | TIMESTAMPTZ | NOT NULL |
+| `description` | TEXT | NULL |
+| `notes` | TEXT | NULL |
+| `category_id` | UUID | NULL, FK → `categories.id` |
+| `status` | ENUM(`PENDING_REVIEW`,`POSTED`,`VOIDED`) | NOT NULL |
+| `source` | ENUM(`MANUAL`,`NOTIFICATION`,`EMAIL`,`RECEIPT`) | NOT NULL |
+| `transfer_group_id` | UUID | NULL; both transfer rows share this value |
+| `source_integration_id` | UUID | NULL, FK → `integration_sources.id` |
+| `source_reference` | TEXT | NULL |
+| `extraction_confidence` | NUMERIC(5,4) | NULL |
+| `extraction_metadata` | JSONB | NULL; parser version and field confidences only, no full email bodies |
+| `categorization_source` | ENUM(`SYSTEM_DEFAULT`,`USER_CORRECTED`,`LEARNED_RULE`,`AI`) | NULL |
+| `categorization_confidence` | NUMERIC(5,4) | NULL |
+| `uncategorized` | BOOLEAN | NOT NULL, default `false` |
+| `duplicate_of_transaction_id` | UUID | NULL, FK → `transactions.id` |
+| `client_mutation_id` | UUID | NULL |
+| `posted_at` | TIMESTAMPTZ | NULL |
+| `voided_at` | TIMESTAMPTZ | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+Constraints and indexes:
+- UNIQUE(`user_id`, `client_mutation_id`) where `client_mutation_id IS NOT NULL`.
+- UNIQUE(`user_id`, `transfer_group_id`, `type`) where `transfer_group_id IS NOT NULL` (one out + one in per group).
+- CHECK: transfer rows require `transfer_group_id` and must have no category; `INCOME`/`EXPENSE` must have null `transfer_group_id`.
+- CHECK: posted operational transactions must have `occurred_at >= account.initial_balance_date` unless explicitly confirmed as balance adjustment (enforced in service; see §6.1).
 - Indexes: `(user_id, occurred_at DESC)`, `(user_id, account_id, status, occurred_at)`, `(user_id, category_id, status, occurred_at)`, `(user_id, status)`.
-- CHECK: transfer rows must have `transfer_group_id` and empty category; EXPENSE/INCOME should have null `transfer_group_id`.
-- CHECK: `occurred_at` for posted operational transaction must be >= account `initial_balance_date` unless explicitly confirmed balance adjustment (enforced in service; see §6.1).
 
 #### `transaction_audit_logs`
-- `id` UUID PK
-- `transaction_id` UUID FK transactions
-- `user_id` UUID
-- `action` ENUM(`CREATED`,`UPDATED`,`CONFIRMED`,`DISMISSED`,`VOIDED`,`CATEGORY_CHANGED`,`DUPLICATE_LINKED`)
-- `before_json` JSONB, `after_json` JSONB
-- `created_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `transaction_id` | UUID | FK → `transactions.id`, NOT NULL |
+| `user_id` | UUID | NOT NULL |
+| `action` | ENUM(`CREATED`,`UPDATED`,`CONFIRMED`,`DISMISSED`,`VOIDED`,`CATEGORY_CHANGED`,`DUPLICATE_LINKED`) | NOT NULL |
+| `before_json` | JSONB | NULL |
+| `after_json` | JSONB | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
 
 #### `ingestion_events`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `source` ENUM(`NOTIFICATION`,`EMAIL`,`RECEIPT`) NOT NULL
-- `source_key` TEXT NOT NULL (e.g., package+postTime+hash or Gmail message ID)
-- `dedupe_hash` TEXT NOT NULL
-- `parser_version` TEXT NOT NULL
-- `raw_payload_encrypted` BYTEA/TEXT NULL (retained short-term for debugging if policy allows)
-- `processing_status` ENUM(`RECEIVED`,`PARSED`,`NEEDS_REVIEW`,`POSTED`,`REJECTED`,`DUPLICATE`,`FAILED`)
-- `transaction_id` UUID NULL FK transactions
-- `error_code` TEXT NULL
-- `created_at`, `processed_at`
-- UNIQUE(`user_id`,`source`,`source_key`)
-- UNIQUE(`user_id`,`dedupe_hash`)
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `source` | ENUM(`NOTIFICATION`,`EMAIL`,`RECEIPT`) | NOT NULL |
+| `source_key` | TEXT | NOT NULL; e.g. package+postTime+hash or Gmail message ID |
+| `dedupe_hash` | TEXT | NOT NULL |
+| `parser_version` | TEXT | NOT NULL |
+| `raw_payload_encrypted` | BYTEA/TEXT | NULL; retained short-term only if policy allows |
+| `processing_status` | ENUM(`RECEIVED`,`PARSED`,`NEEDS_REVIEW`,`POSTED`,`REJECTED`,`DUPLICATE`,`FAILED`) | NOT NULL |
+| `transaction_id` | UUID | NULL, FK → `transactions.id` |
+| `error_code` | TEXT | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `processed_at` | TIMESTAMPTZ | NULL |
+
+Constraints: UNIQUE(`user_id`, `source`, `source_key`) and UNIQUE(`user_id`, `dedupe_hash`).
 
 #### `receipt_attachments`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `transaction_id` UUID NULL FK transactions (nullable until attached to draft/transaction)
-- `storage_key` TEXT NOT NULL UNIQUE
-- `mime_type` TEXT NOT NULL
-- `file_size_bytes` INTEGER NOT NULL
-- `ocr_status` ENUM(`NOT_STARTED`,`TEXT_EXTRACTED`,`PARSED`,`FAILED`)
-- `ocr_text` TEXT NULL (access restricted)
-- `ocr_result` JSONB NULL (merchant, date, amount, confidence)
-- `created_at`, `deleted_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `transaction_id` | UUID | NULL, FK → `transactions.id`; nullable until attached |
+| `storage_key` | TEXT | NOT NULL, UNIQUE |
+| `mime_type` | TEXT | NOT NULL |
+| `file_size_bytes` | INTEGER | NOT NULL |
+| `ocr_status` | ENUM(`NOT_STARTED`,`TEXT_EXTRACTED`,`PARSED`,`FAILED`) | NOT NULL |
+| `ocr_text` | TEXT | NULL; access restricted |
+| `ocr_result` | JSONB | NULL; merchant, date, amount, confidence |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `deleted_at` | TIMESTAMPTZ | NULL |
 
 #### `historical_import_batches`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `file_name` TEXT, `file_type` TEXT, `storage_key` TEXT
-- `status` ENUM(`UPLOADED`,`VALIDATING`,`PREVIEW_READY`,`IMPORTING`,`COMPLETED`,`PARTIAL`,`FAILED`)
-- `account_id` UUID NULL FK accounts
-- `row_count_total`, `row_count_valid`, `row_count_invalid`
-- `column_mapping` JSONB NULL
-- `error_report` JSONB NULL
-- `created_at`, `completed_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `file_name` | TEXT | NULL |
+| `file_type` | TEXT | NULL |
+| `storage_key` | TEXT | NULL |
+| `status` | ENUM(`UPLOADED`,`VALIDATING`,`PREVIEW_READY`,`IMPORTING`,`COMPLETED`,`PARTIAL`,`FAILED`) | NOT NULL |
+| `account_id` | UUID | NULL, FK → `accounts.id` |
+| `row_count_total` | INTEGER | NULL |
+| `row_count_valid` | INTEGER | NULL |
+| `row_count_invalid` | INTEGER | NULL |
+| `column_mapping` | JSONB | NULL |
+| `error_report` | JSONB | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `completed_at` | TIMESTAMPTZ | NULL |
 
 #### `historical_transactions`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `import_batch_id` UUID FK historical_import_batches
-- `account_id` UUID NULL FK accounts (reference only, never ledger)
-- `amount_minor` BIGINT NOT NULL CHECK (>0)
-- `currency` CHAR(3) NOT NULL
-- `type` ENUM(`INCOME`,`EXPENSE`) NOT NULL
-- `occurred_at` TIMESTAMPTZ NOT NULL
-- `description` TEXT NULL
-- `merchant_normalized` TEXT NULL
-- `category_id` UUID NULL FK categories
-- `raw_row` JSONB NULL
-- `created_at`
-- Index: `(user_id, occurred_at DESC)`, `(user_id, category_id)`.
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `import_batch_id` | UUID | FK → `historical_import_batches.id`, NOT NULL |
+| `account_id` | UUID | NULL, FK → `accounts.id`; reference only, never ledger |
+| `amount_minor` | BIGINT | NOT NULL, CHECK (`amount_minor > 0`) |
+| `currency` | CHAR(3) | NOT NULL |
+| `type` | ENUM(`INCOME`,`EXPENSE`) | NOT NULL |
+| `occurred_at` | TIMESTAMPTZ | NOT NULL |
+| `description` | TEXT | NULL |
+| `merchant_normalized` | TEXT | NULL |
+| `category_id` | UUID | NULL, FK → `categories.id` |
+| `raw_row` | JSONB | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+
+Indexes: `(user_id, occurred_at DESC)`, `(user_id, category_id)`.
 
 #### `budgets`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `category_id` UUID FK categories
-- `amount_minor` BIGINT NOT NULL CHECK (>0)
-- `currency` CHAR(3) NOT NULL
-- `period_type` ENUM(`DAILY`,`WEEKLY`,`MONTHLY`) NOT NULL
-- `start_date` DATE NOT NULL
-- `end_date` DATE NULL
-- `status` ENUM(`ACTIVE`,`ARCHIVED`) NOT NULL DEFAULT `ACTIVE`
-- `created_at`, `updated_at`
-- Index: `(user_id, status, category_id)`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `category_id` | UUID | FK → `categories.id`, NOT NULL |
+| `amount_minor` | BIGINT | NOT NULL, CHECK (`amount_minor > 0`) |
+| `currency` | CHAR(3) | NOT NULL |
+| `period_type` | ENUM(`DAILY`,`WEEKLY`,`MONTHLY`) | NOT NULL |
+| `start_date` | DATE | NOT NULL |
+| `end_date` | DATE | NULL |
+| `status` | ENUM(`ACTIVE`,`ARCHIVED`) | NOT NULL, default `ACTIVE` |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+Index: `(user_id, status, category_id)`.
 
 #### `savings_goals`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `name` TEXT NOT NULL
-- `target_amount_minor` BIGINT NOT NULL CHECK (>0)
-- `currency` CHAR(3) NOT NULL
-- `target_date` DATE NULL
-- `planned_amount_minor` BIGINT NULL CHECK (>0)
-- `planned_period` ENUM(`DAILY`,`WEEKLY`,`MONTHLY`) NULL
-- `status` ENUM(`ACTIVE`,`COMPLETED`,`ARCHIVED`) NOT NULL DEFAULT `ACTIVE`
-- `created_at`, `updated_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `name` | TEXT | NOT NULL |
+| `target_amount_minor` | BIGINT | NOT NULL, CHECK (`target_amount_minor > 0`) |
+| `currency` | CHAR(3) | NOT NULL |
+| `target_date` | DATE | NULL |
+| `planned_amount_minor` | BIGINT | NULL, CHECK (`planned_amount_minor > 0`) |
+| `planned_period` | ENUM(`DAILY`,`WEEKLY`,`MONTHLY`) | NULL |
+| `status` | ENUM(`ACTIVE`,`COMPLETED`,`ARCHIVED`) | NOT NULL, default `ACTIVE` |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
 
 #### `savings_contributions`
-- `id` UUID PK
-- `savings_goal_id` UUID FK savings_goals
-- `user_id` UUID FK users
-- `amount_minor` BIGINT NOT NULL CHECK (>0)
-- `contributed_at` DATE NOT NULL
-- `status` ENUM(`CONFIRMED`,`VOIDED`) NOT NULL DEFAULT `CONFIRMED`
-- `created_at`
-- Index: `(user_id, savings_goal_id, contributed_at)`
-- Does not write to `transactions` or `accounts`.
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `savings_goal_id` | UUID | FK → `savings_goals.id`, NOT NULL |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `amount_minor` | BIGINT | NOT NULL, CHECK (`amount_minor > 0`) |
+| `contributed_at` | DATE | NOT NULL |
+| `status` | ENUM(`CONFIRMED`,`VOIDED`) | NOT NULL, default `CONFIRMED` |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+
+Index: `(user_id, savings_goal_id, contributed_at)`. This table never writes to `transactions` or `accounts`.
 
 #### `categorization_feedback`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `transaction_id` UUID FK transactions
-- `suggested_category_id` UUID NULL FK categories
-- `confirmed_category_id` UUID FK categories
-- `merchant_key` TEXT NOT NULL (normalized merchant/description key)
-- `created_at`
-- Unique `(user_id, merchant_key, confirmed_category_id)` optional for aggregation; store append-only history.
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `transaction_id` | UUID | FK → `transactions.id`, NOT NULL |
+| `suggested_category_id` | UUID | NULL, FK → `categories.id` |
+| `confirmed_category_id` | UUID | FK → `categories.id`, NOT NULL |
+| `merchant_key` | TEXT | NOT NULL; normalized merchant/description key |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+
+Stored append-only as feedback history. An optional aggregation index on `(user_id, merchant_key)` can support rule updates.
 
 #### `category_rules` (learned per user)
-- `id` UUID PK
-- `user_id` UUID FK users
-- `merchant_key` TEXT NOT NULL
-- `category_id` UUID FK categories
-- `confidence` NUMERIC(5,4) NOT NULL
-- `hit_count` INTEGER NOT NULL DEFAULT 1
-- `last_confirmed_at`
-- UNIQUE(`user_id`,`merchant_key`,`category_id`)
-- Index `(user_id, merchant_key)`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `merchant_key` | TEXT | NOT NULL |
+| `category_id` | UUID | FK → `categories.id`, NOT NULL |
+| `confidence` | NUMERIC(5,4) | NOT NULL |
+| `hit_count` | INTEGER | NOT NULL, default `1` |
+| `last_confirmed_at` | TIMESTAMPTZ | NULL |
+
+Constraints and index: UNIQUE(`user_id`, `merchant_key`, `category_id`); index on `(user_id, merchant_key)`.
 
 #### `integration_sources`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `provider` ENUM(`GMAIL`) NOT NULL
-- `integration_type` ENUM(`EMAIL`) NOT NULL
-- `external_account_ref` TEXT NULL
-- `encrypted_refresh_token` BYTEA/TEXT NOT NULL
-- `encrypted_access_token` BYTEA/TEXT NULL
-- `token_expires_at` TIMESTAMPTZ NULL
-- `scopes` TEXT[] NOT NULL
-- `status` ENUM(`CONNECTED`,`ERROR`,`DISCONNECTED`) NOT NULL
-- `last_sync_at`, `last_history_id`
-- `created_at`, `updated_at`
-- UNIQUE(`user_id`,`provider`,`external_account_ref`)
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `provider` | ENUM(`GMAIL`) | NOT NULL |
+| `integration_type` | ENUM(`EMAIL`) | NOT NULL |
+| `external_account_ref` | TEXT | NULL |
+| `encrypted_refresh_token` | BYTEA/TEXT | NOT NULL |
+| `encrypted_access_token` | BYTEA/TEXT | NULL |
+| `token_expires_at` | TIMESTAMPTZ | NULL |
+| `scopes` | TEXT[] | NOT NULL |
+| `status` | ENUM(`CONNECTED`,`ERROR`,`DISCONNECTED`) | NOT NULL |
+| `last_sync_at` | TIMESTAMPTZ | NULL |
+| `last_history_id` | TEXT | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+Constraint: UNIQUE(`user_id`, `provider`, `external_account_ref`).
 
 #### `ai_insights`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `type` ENUM(`SPENDING_PATTERN`,`BUDGET_SUGGESTION`,`UNUSUAL_SPENDING`,`GENERAL`) NOT NULL
-- `title` TEXT NOT NULL
-- `body` TEXT NOT NULL
-- `data_json` JSONB NULL
-- `provider`, `model`, `generated_at`, `expires_at`
-- Index `(user_id, generated_at DESC)`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `type` | ENUM(`SPENDING_PATTERN`,`BUDGET_SUGGESTION`,`UNUSUAL_SPENDING`,`GENERAL`) | NOT NULL |
+| `title` | TEXT | NOT NULL |
+| `body` | TEXT | NOT NULL |
+| `data_json` | JSONB | NULL |
+| `provider` | TEXT | NULL |
+| `model` | TEXT | NULL |
+| `generated_at` | TIMESTAMPTZ | NOT NULL |
+| `expires_at` | TIMESTAMPTZ | NULL |
+
+Index: `(user_id, generated_at DESC)`.
 
 #### `reminder_deliveries`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `reminder_type` TEXT NOT NULL
-- `period_key` TEXT NOT NULL (dedupe key, e.g., `2026-12-17:UNCATEGORIZED`)
-- `status` ENUM(`SCHEDULED`,`SENT`,`FAILED`,`SKIPPED`)
-- `scheduled_for`, `sent_at`
-- UNIQUE(`user_id`,`reminder_type`,`period_key`)
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `reminder_type` | TEXT | NOT NULL |
+| `period_key` | TEXT | NOT NULL; dedupe key, e.g. `2026-12-17:UNCATEGORIZED` |
+| `status` | ENUM(`SCHEDULED`,`SENT`,`FAILED`,`SKIPPED`) | NOT NULL |
+| `scheduled_for` | TIMESTAMPTZ | NULL |
+| `sent_at` | TIMESTAMPTZ | NULL |
+
+Constraint: UNIQUE(`user_id`, `reminder_type`, `period_key`).
 
 #### `devices`
-- `id` UUID PK
-- `user_id` UUID FK users
-- `platform` TEXT DEFAULT `ANDROID`
-- `fcm_token` TEXT UNIQUE
-- `last_seen_at`, `created_at`
+
+| Column | Type | Constraints / Description |
+|---|---|---|
+| `id` | UUID | PK |
+| `user_id` | UUID | FK → `users.id`, NOT NULL |
+| `platform` | TEXT | NOT NULL, default `ANDROID` |
+| `fcm_token` | TEXT | UNIQUE, NOT NULL |
+| `last_seen_at` | TIMESTAMPTZ | NULL |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
 
 ### 5.3 Entity Relationships
 
@@ -867,7 +967,7 @@ Response: `{ "merchant": "WARUNG PADANG", "amount_minor": 25000, "occurred_at": 
 - Manual QA matrix on supported Android OS versions/devices (min SDK determined in §14.2).
 
 ### 12.4 Acceptance Traceability
-- Each SRS acceptance criterion (1–23) mapped to automated or manual test cases in test plan; CI gates unit + integration + contract; E2E smoke on release candidate.
+- Each SRS acceptance criterion (AC-01–AC-23) mapped to automated or manual test cases in test plan; CI gates unit + integration + contract; E2E smoke on release candidate.
 - Security tests: authorization/IDOR, token storage, attachment access, log redaction, permission denial flows.
 - Performance smoke: dashboard query latency with seeded 10k+ transactions per user; parser/import throughput.
 
@@ -896,19 +996,21 @@ Response: `{ "merchant": "WARUNG PADANG", "amount_minor": 25000, "occurred_at": 
 | Phase 2 — Import, Receipt, Savings | Historical CSV import with preview/error report, separate historical tables/read API; attachment upload, ML Kit OCR + `/receipts/extract`, receipt review flow; savings goals/contributions + dashboard progress. | Import does not change balances; OCR draft review works with failure fallback; savings tracked without ledger effect. |
 | Phase 3 — Notification Ingestion | NotificationListenerService, allowed package config, local filter/outbox, server parsers + extraction confidence + duplicate detection + auto-post/Pending Review. | Fixture tests for supported packages; duplicate/pending flows validated; fallback manual intact. |
 | Phase 4 — Email Ingestion | Gmail OAuth connect/callback/disconnect, encrypted token storage, incremental sync worker, email parsers, integration into ingestion/dedup/categorization. | Gmail sandbox/dev account end-to-end; disconnect revokes/deletes tokens; non-financial emails ignored. |
-| Phase 5 — AI, Categorization, Reminders, Dashboard | Categorization pipeline + learned rules/custom categories/feedback; dashboards/cash flow/category/budget/savings endpoints + UI; AI insights + budget recommendations with fallback/limits; notification/reminder preferences, evening reminder worker, FCM device registration, budget alerts. | Acceptance criteria 1–23 covered by tests; AI outage degradation verified; reminder dedupe/preferences tested. |
+| Phase 5 — AI, Categorization, Reminders, Dashboard | Categorization pipeline + learned rules/custom categories/feedback; dashboards/cash flow/category/budget/savings endpoints + UI; AI insights + budget recommendations with fallback/limits; notification/reminder preferences, evening reminder worker, FCM device registration, budget alerts. | Acceptance criteria AC-01–AC-23 covered by tests; AI outage degradation verified; reminder dedupe/preferences tested. |
 | Phase 6 — Hardening/Release | Security review, performance/load tests, QA matrix, Play Store compliance/privacy docs, monitoring/runbooks, staged rollout. | No P0/P1 defects; performance/security checks pass; release checklist done. |
 
 ### 14.2 Technical Spikes (Validate Before Committing Provider Coverage)
 
-1. **Android minimum SDK & device matrix:** confirm minSdk (initial proposal API 26+) and NotificationListener/WorkManager/background behavior across target OEMs (battery optimization).
-2. **Notification source formats:** collect representative notification samples for target Indonesian banks/e-wallets; finalize supported package list and parser rules/fixtures.
-3. **Gmail OAuth scopes/verification:** confirm `gmail.readonly` restricted scope usage, Google verification/security assessment requirements, and quota limits; if not feasible early, keep email integration feature-flagged/limited while manual core ships.
-4. **Receipt OCR accuracy:** test ML Kit Text Recognition v2 on Indonesian receipt/bill samples (thermal receipts, blur, lighting); finalize image limits/preprocessing and confidence mapping.
-5. **AI provider selection/cost/limits:** evaluate provider options, data processing terms, JSON output reliability, token cost for categorization/insights/budget recommendations, rate limits; finalize abstraction/fallback.
-6. **Attachment storage/retention:** validate object storage choice, signed URL access, size/compression targets, retention/deletion policy.
-7. **Reminder delivery:** validate local WorkManager timing reliability on Doze/OEM devices and FCM setup; define fallback behavior for missed reminders.
-8. **Threshold calibration:** calibrate auto-post/categorization/duplicate thresholds using fixture datasets and dry-run/backtests before enabling auto-post broadly.
+| Spike | Scope | Validation / Exit Criteria |
+|---|---|---|
+| Android minimum SDK & device matrix | Confirm minSdk (initial proposal API 26+), NotificationListener, WorkManager, and background behavior across target OEMs. | Supported SDK/device matrix documented; background/reminder behavior verified. |
+| Notification source formats | Collect representative notification samples for target Indonesian banks/e-wallets. | Supported package list, parser rules, and fixtures finalized. |
+| Gmail OAuth scopes/verification | Confirm `gmail.readonly` restricted scope usage, Google verification/security assessment requirements, and quota limits. | OAuth flow tested in dev/sandbox; feasibility and fallback plan documented. |
+| Receipt OCR accuracy | Test ML Kit Text Recognition v2 on Indonesian receipt/bill samples (thermal, blur, lighting). | Image limits/preprocessing, OCR adapter, and confidence mapping finalized. |
+| AI provider selection/cost/limits | Evaluate providers, data processing terms, JSON output reliability, token costs, and rate limits. | Provider abstraction, fallback, and cost limits agreed. |
+| Attachment storage/retention | Validate object storage, signed URL access, size/compression targets, and retention/deletion policy. | Storage and retention design approved and testable. |
+| Reminder delivery | Validate local WorkManager reliability on Doze/OEM devices and FCM setup. | Reminder scheduling, fallback, and missed-reminder behavior verified. |
+| Threshold calibration | Calibrate auto-post/categorization/duplicate thresholds using fixture datasets and dry-run/backtests. | Calibrated config values and acceptance test fixtures approved before broad auto-post rollout. |
 
 ---
 
