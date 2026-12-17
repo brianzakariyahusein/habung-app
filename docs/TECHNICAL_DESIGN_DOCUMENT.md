@@ -1,12 +1,5 @@
 # Technical Design Document (TDD)
 
-**Product:** Habung (Halo Bung, Ayo Nabung)  
-**Version:** 1.0 (MVP)  
-**Status:** Draft for implementation  
-**Related documents:** `PRODUCT_REQUIREMENT_DOCUMENT.md`, `SOFTWARE_REQUIREMENTS_SPECIFICATION.md`
-
----
-
 ## 1. Purpose and Scope
 
 This Technical Design Document translates the Habung PRD and SRS into an implementable architecture for the MVP. It defines:
