@@ -853,7 +853,7 @@ Response: `{ "merchant": "WARUNG PADANG", "amount_minor": 25000, "occurred_at": 
 - `data/remote/`: Retrofit/OkHttp API services, DTOs, token interceptor/authenticator.
 - `integration/notification/`: `HabungNotificationListenerService`, package filter, payload mapper.
 - `integration/ocr/`: CameraX capture/photo picker, ML Kit text recognizer, image compression.
-- `work/`: WorkManager workers — OutboxSyncWorker, NotificationFlushWorker, AttachmentUploadWorker, SyncPullWorker, ReminderWorker, EmailSyncTriggerWorker (optional).
+- `work/`: WorkManager workers - OutboxSyncWorker, NotificationFlushWorker, AttachmentUploadWorker, SyncPullWorker, ReminderWorker, EmailSyncTriggerWorker (optional).
 - `di/`: Hilt modules.
 
 ### 8.2 Offline and Sync Design
@@ -984,13 +984,13 @@ Response: `{ "merchant": "WARUNG PADANG", "amount_minor": 25000, "occurred_at": 
 
 | Phase | Deliverables | Exit Criteria |
 |---|---|---|
-| Phase 0 — Foundation | Repo setup (backend + Android), CI, auth/users/profile/preferences, DB migrations, OpenAPI skeleton, error/idempotency conventions. | Register/login/refresh works; migrations/CI green. |
-| Phase 1 — Core Ledger | Accounts + initial balance, categories (system + custom), manual income/expense, internal transfers, cash withdrawal, Pending Review confirm/dismiss/void, audit log, balance reconciliation, basic budget CRUD + status. | Balance/transfer/cash invariants tested; core APIs + Android screens usable offline/online. |
-| Phase 2 — Import, Receipt, Savings | Historical CSV import with preview/error report, separate historical tables/read API; attachment upload, ML Kit OCR + `/receipts/extract`, receipt review flow; savings goals/contributions + dashboard progress. | Import does not change balances; OCR draft review works with failure fallback; savings tracked without ledger effect. |
-| Phase 3 — Notification Ingestion | NotificationListenerService, allowed package config, local filter/outbox, server parsers + extraction confidence + duplicate detection + auto-post/Pending Review. | Fixture tests for supported packages; duplicate/pending flows validated; fallback manual intact. |
-| Phase 4 — Email Ingestion | Gmail OAuth connect/callback/disconnect, encrypted token storage, incremental sync worker, email parsers, integration into ingestion/dedup/categorization. | Gmail sandbox/dev account end-to-end; disconnect revokes/deletes tokens; non-financial emails ignored. |
-| Phase 5 — AI, Categorization, Reminders, Dashboard | Categorization pipeline + learned rules/custom categories/feedback; dashboards/cash flow/category/budget/savings endpoints + UI; AI insights + budget recommendations with fallback/limits; notification/reminder preferences, evening reminder worker, FCM device registration, budget alerts. | Acceptance criteria AC-01–AC-23 covered by tests; AI outage degradation verified; reminder dedupe/preferences tested. |
-| Phase 6 — Hardening/Release | Security review, performance/load tests, QA matrix, Play Store compliance/privacy docs, monitoring/runbooks, staged rollout. | No P0/P1 defects; performance/security checks pass; release checklist done. |
+| Phase 0 - Foundation | Repo setup (backend + Android), CI, auth/users/profile/preferences, DB migrations, OpenAPI skeleton, error/idempotency conventions. | Register/login/refresh works; migrations/CI green. |
+| Phase 1 - Core Ledger | Accounts + initial balance, categories (system + custom), manual income/expense, internal transfers, cash withdrawal, Pending Review confirm/dismiss/void, audit log, balance reconciliation, basic budget CRUD + status. | Balance/transfer/cash invariants tested; core APIs + Android screens usable offline/online. |
+| Phase 2 - Import, Receipt, Savings | Historical CSV import with preview/error report, separate historical tables/read API; attachment upload, ML Kit OCR + `/receipts/extract`, receipt review flow; savings goals/contributions + dashboard progress. | Import does not change balances; OCR draft review works with failure fallback; savings tracked without ledger effect. |
+| Phase 3 - Notification Ingestion | NotificationListenerService, allowed package config, local filter/outbox, server parsers + extraction confidence + duplicate detection + auto-post/Pending Review. | Fixture tests for supported packages; duplicate/pending flows validated; fallback manual intact. |
+| Phase 4 - Email Ingestion | Gmail OAuth connect/callback/disconnect, encrypted token storage, incremental sync worker, email parsers, integration into ingestion/dedup/categorization. | Gmail sandbox/dev account end-to-end; disconnect revokes/deletes tokens; non-financial emails ignored. |
+| Phase 5 - AI, Categorization, Reminders, Dashboard | Categorization pipeline + learned rules/custom categories/feedback; dashboards/cash flow/category/budget/savings endpoints + UI; AI insights + budget recommendations with fallback/limits; notification/reminder preferences, evening reminder worker, FCM device registration, budget alerts. | Acceptance criteria AC-01–AC-23 covered by tests; AI outage degradation verified; reminder dedupe/preferences tested. |
+| Phase 6 - Hardening/Release | Security review, performance/load tests, QA matrix, Play Store compliance/privacy docs, monitoring/runbooks, staged rollout. | No P0/P1 defects; performance/security checks pass; release checklist done. |
 
 ### 14.2 Technical Spikes (Validate Before Committing Provider Coverage)
 
