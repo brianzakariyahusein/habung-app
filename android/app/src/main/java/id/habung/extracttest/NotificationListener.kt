@@ -43,9 +43,12 @@ object CaptureLog {
                 val source = item.getString("source")
                 val text = item.getString("text")
                 val time = item.getLong("time")
-                val result =
-                    if (source == SHARE_SOURCE) ingestSharedText(text)
-                    else ingestNotification(source, text, Date(time))
+                val result = when {
+                    source == SHARE_SOURCE -> ingestSharedText(text)
+                    source.startsWith(GmailSync.SOURCE_PREFIX) ->
+                        ingestEmail(source.removePrefix(GmailSync.SOURCE_PREFIX), null, text)
+                    else -> ingestNotification(source, text, Date(time))
+                }
                 entries.add(Capture(time, source, text, result))
             }
         } catch (_: Exception) {
@@ -85,6 +88,11 @@ class HabungNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName
+        // Gmail notification is not a financial app: it only triggers a Gmail API sync.
+        if (pkg == GmailSync.GMAIL_PACKAGE) {
+            GmailSync.trigger(this)
+            return
+        }
         if (!isAllowedPackage(pkg)) return
         val notification = sbn.notification
         if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return

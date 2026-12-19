@@ -19,6 +19,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,11 +33,14 @@ class MainActivity : Activity() {
     private lateinit var resultView: TextView
     private lateinit var accessView: TextView
     private lateinit var capturesView: TextView
+    private lateinit var gmailView: TextView
+    private lateinit var gmailStatusView: TextView
 
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
             refreshAccess()
+            refreshGmailStatus()
             renderCaptures()
             handler.postDelayed(this, 1000)
         }
@@ -58,6 +63,17 @@ class MainActivity : Activity() {
             }
         }
         capturesView = TextView(this).apply { setTextIsSelectable(true) }
+
+        gmailView = TextView(this)
+        gmailStatusView = TextView(this).apply { text = "Gmail API: pakai OAuth (AuthorizationClient), tanpa backend." }
+        val connectGmailButton = Button(this).apply {
+            text = "Hubungkan Gmail"
+            setOnClickListener { connectGmail() }
+        }
+        val syncGmailButton = Button(this).apply {
+            text = "Sync Gmail"
+            setOnClickListener { syncGmail() }
+        }
 
         sourceInput = EditText(this).apply {
             hint = "Package / sender (mis. id.bmri.livin atau notifikasi@bca.co.id)"
@@ -93,6 +109,22 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(accessView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(accessButton)
+            },
+        )
+        root.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(gmailView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(connectGmailButton)
+            },
+        )
+        root.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(gmailStatusView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(syncGmailButton)
             },
         )
         root.addView(
@@ -162,6 +194,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        refreshGmailStatus()
+        // token Google ~1 jam: perpanjang diam-diam saat app dibuka selama izin masih ada
+        if (GmailSync.isConnected(this) && GmailSync.cachedToken(this) == null) {
+            GmailSync.refreshSilently(this) { ok ->
+                refreshGmailStatus()
+                if (ok) syncGmail()
+            }
+        }
         handler.post(tick)
     }
 
@@ -193,6 +233,74 @@ class MainActivity : Activity() {
             else -> ingestNotification(source, body, Date())
         }
         resultView.text = format(result)
+    }
+
+    private fun connectGmail() {
+        gmailStatusView.text = "Meminta izin Google…"
+        Identity.getAuthorizationClient(this).authorize(GmailSync.buildRequest())
+            .addOnSuccessListener { result ->
+                if (result.hasResolution()) {
+                    try {
+                        startIntentSenderForResult(
+                            result.pendingIntent!!.intentSender, REQUEST_GMAIL_OAUTH, null, 0, 0, 0,
+                        )
+                    } catch (e: Exception) {
+                        gmailStatusView.text = "Gagal membuka layar izin: ${e.message}"
+                    }
+                } else {
+                    finishGmailAuth(result)
+                }
+            }
+            .addOnFailureListener { e -> gmailStatusView.text = "OAuth gagal: ${e.message}" }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_GMAIL_OAUTH) return
+        if (resultCode != RESULT_OK || data == null) {
+            gmailStatusView.text = "Izin Gmail dibatalkan"
+            return
+        }
+        try {
+            finishGmailAuth(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data))
+        } catch (e: Exception) {
+            gmailStatusView.text = "OAuth gagal: ${e.message}"
+        }
+    }
+
+    private fun finishGmailAuth(result: AuthorizationResult) {
+        if (!GmailSync.handleAuthorizationResult(this, result)) {
+            gmailStatusView.text = "Gmail belum terhubung (token kosong)"
+            refreshGmailStatus()
+            return
+        }
+        refreshGmailStatus()
+        syncGmail()
+    }
+
+    private fun syncGmail() {
+        gmailStatusView.text = "Sync Gmail…"
+        GmailSync.syncInBackground(this) { outcome, error ->
+            gmailStatusView.text = when {
+                error != null -> "Sync gagal: $error"
+                outcome == null -> "Sync selesai"
+                else -> "Sync OK: ${outcome.newMessages} email baru (dari ${outcome.totalListed} kandidat 7 hari terakhir)"
+            }
+            refreshGmailStatus()
+            renderCaptures()
+        }
+    }
+
+    private fun refreshGmailStatus() {
+        val active = GmailSync.cachedToken(this) != null
+        val label = when {
+            active -> "Gmail API: TERHUBUNG"
+            GmailSync.isConnected(this) -> "Gmail API: token kedaluwarsa"
+            else -> "Gmail API: BELUM terhubung"
+        }
+        if (gmailView.text.toString() != label) gmailView.text = label
+        gmailView.setTextColor(if (active) Color.rgb(27, 94, 32) else Color.rgb(183, 28, 28))
     }
 
     private fun refreshAccess() {
@@ -260,4 +368,8 @@ class MainActivity : Activity() {
     }
 
     private fun fmt(value: Double) = String.format(Locale.US, "%.2f", value)
+
+    companion object {
+        private const val REQUEST_GMAIL_OAUTH = 1001
+    }
 }
