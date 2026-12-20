@@ -1,1 +1,24 @@
+# Dependencies
 node_modules/
+
+# Build output
+dist/
+build/
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/app/build/
+android/build/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local runtime data / logs
+backend/uploads/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db

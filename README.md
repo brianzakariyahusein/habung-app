@@ -1,29 +1,77 @@
-# habung-app
+# Habung — Panduan Instalasi & Setup Lingkungan
 
-Dokumen produk di `docs/` (PRD, SRS, TDD). Implementasi baru mulai dari slice pertama di bawah.
+Dokumen ini hanya menjelaskan lingkungan yang sudah terpasang dan cara menjalankannya. Seluruh implementasi (backend API, logic, unit/E2E test, dan UI Android) sengaja belum ada dan akan dibangun sendiri.
 
-## Harness ekstraksi value dari notifikasi & email
+## Isi repo saat ini
 
-Feature test untuk pipeline ingestion TDD §6.3: membaca nilai transaksi (amount, arah, merchant, tanggal) secara otomatis dari notifikasi HP dan email.
+```
+habung-app/
+├── infra/     # docker-compose.yml (PostgreSQL 16 + Redis 7)
+├── android/   # harness ekstraksi awal (Extract.kt, GmailSync.kt, MainActivity.kt, NotificationListener.kt)
+├── src/, test/ # harness parser TypeScript lama
+└── docs/      # PRD, SRS, TDD, materi brainstorming & spesifikasi lomba
+```
 
-- `src/extract.ts` — parser inti: format angka IDR (`Rp25.000`, `Rp 1.250.000`, `Rp15.000,00`), keyword arah (expense/income/tarik tunai), merchant, tanggal + confidence per field dengan bobot §6.4.
-- `src/ingest.ts` — lapisan keputusan: `POSTED` / `PENDING_REVIEW` / `REJECTED` sesuai threshold (default 0.85) dan daftar package/sender yang diizinkan.
-- `test/ingest.test.ts` — fixture notifikasi & email realistis (BCA, GoPay), menarik FR-022–025, FR-028–029, FR-031–033, FR-037, AC-05–08, AC-21.
+## Tool yang sudah terpasang
 
-Jalankan: `npm test` — tanpa dependensi (built-in test runner Node + type stripping TypeScript; butuh Node ≥ 22.18).
+| Tool | Lokasi / Versi |
+|---|---|
+| Node.js | `v22.22.3` (nvm-windows; juga tersedia 26.1.0, 18.20.6, 16.20.2) |
+| pnpm | `12.30.1` |
+| JDK | 21 di `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot` |
+| Android SDK | `C:\Users\Brian\AppData\Local\Android\Sdk` |
+| Android SDK packages | `platforms;android-36`, `build-tools;36.0.0`, `platform-tools` (`adb.exe`), `cmdline-tools`, `emulator` |
+| Gradle wrapper | `android/`: Gradle 9.9.4, AGP 9.5.3, Kotlin bawaan 2.2.10 |
+| Docker Desktop | `C:\Users\Brian\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe` |
 
-## Android test build (run di HP)
+Catatan:
+- `scrcpy` belum terpasang; `adb` tersedia di `platform-tools`.
+- Hindari JDK 25 yang mungkin ada di `PATH` — arahkan `JAVA_HOME` ke JDK 21 saat build Android.
+- IDE yang dipakai VS Code (tanpa Android Studio).
 
-App barebones satu layar untuk ngetest fitur ekstraksi langsung di HP — logikanya port dari `src/` ke `android/app/src/main/java/id/habung/extracttest/Extract.kt`.
+## Database & Redis (Docker)
 
-- Pakai manual: isi package/sender + teks (atau tap preset fixture), tekan **Extract** → tampil STATUS (POSTED/PENDING_REVIEW/REJECTED), amount, direction, merchant, tanggal, confidence per field, dan aggregate vs threshold 0.85.
-- Real-time notifikasi: tap **Aktifkan akses notifikasi** → aktifkan izin *Notification access* untuk app ini → notifikasi masuk dari package yang diizinkan langsung diparse otomatis oleh `HabungNotificationListener` dan muncul di daftar atas (tersimpan di SharedPreferences, maks 50 entri).
-- Real-time email (share): buka email di Gmail → **Share/Bagikan** → pilih **Habung Extract Test** → teks email langsung diparse sebagai email (`ACTION_SEND`).
-- Real-time email (Gmail API + OAuth, tanpa backend): di app tap **Hubungkan Gmail** → pilih akun Google → izinkan `gmail.readonly` (Google Identity Services `AuthorizationClient`, access token disimpan lokal ~50 menit). Tombol **Sync Gmail** menarik maks 10 email dari domain allowlist 7 hari terakhir. Setelah itu setiap notifikasi Gmail (`com.google.android.gm`) otomatis memicu sync (throttle 15 detik, token diperpanjang diam-diam) dan hasilnya muncul di log sebagai `gmail: <pengirim>`.
-  - Sekali saja di [Google Cloud Console](https://console.cloud.google.com/): buat project → aktifkan **Gmail API** → konfigurasi OAuth consent screen (External, mode Testing, tambahkan email Google kamu sebagai test user, tambahkan scope `https://www.googleapis.com/auth/gmail.readonly`) → **Create OAuth client ID** tipe **Android**: package `id.habung.extracttest`, SHA-1 debug keystore: `B5:37:04:D1:BB:4E:5C:D8:D3:89:F1:53:C9:FF:B0:54:70:37:4F:0C`. Tidak perlu client ID di kode.
-  - Ganti keystore rilis = daftarkan SHA-1 baru. Token Google berlaku ~1 jam; kalau kedaluwarsa saat notifikasi Gmail masuk, app coba perpanjang diam-diam, dan saat app dibuka izin yang sama dipakai ulang tanpa layar consent.
-- Allowed notifications: BCA (`com.bca`), myBCA, Livin' by Mandiri, BRImo, BNI Mobile, OCTO CIMB, Permata ME, Bank Jago, SeaBank, BYOND BSI, bale by BTN, Allo Bank, Jenius, BNC, GoPay, Gojek, DANA, OVO, ShopeePay, LinkAja, Flip. Daftar lengkap di `ALLOWED_PACKAGES` (`Extract.kt` / `src/ingest.ts`).
-- Allowed email domains: `bca.co.id`, `gopay.com`, `bankmandiri.co.id`, `bri.co.id`, `bni.co.id`, `cimbniaga.co.id`, `permatabank.com`, `jago.com`, `seabank.co.id`, `bankbsi.co.id`, `btn.co.id`, `allobank.com`, `btpn.com`, `jenius.com`, `bankneocommerce.co.id`, `dana.id`, `ovo.id`, `shopeepay.co.id`, `linkaja.id`, `flip.id` (subdomain ikut diizinkan, mis. `notif.bankmandiri.co.id`).
-- Build: `cd android` lalu `.\gradlew.bat assembleDebug` → `android\app\build\outputs\apk\debug\app-debug.apk`.
-- Install ke HP: USB debugging nyala → `adb install -r android\app\build\outputs\apk\debug\app-debug.apk`; atau copy APK-nya ke HP lalu buka.
-- Toolchain (sudah terpasang di mesin ini): Android SDK di `%LOCALAPPDATA%\Android\Sdk` (platform 36, build-tools 36), JDK 17+, Gradle via wrapper.
+Container `habung-postgres` dan `habung-redis` sedang berjalan dengan status healthy dan data masih kosong (belum ada skema/tabel). Untuk menyalakan ulang kapan saja:
+
+```bash
+docker compose -f infra/docker-compose.yml -p habung-infra up -d
+```
+
+| Service | Host / Port | Kredensial / Database |
+|---|---|---|
+| PostgreSQL 16 | `localhost:5432` | user `habung`, password `habung`, db `habung` |
+| Redis 7 | `localhost:6379` | tanpa password |
+
+Contoh koneksi:
+- `DATABASE_URL=postgresql://habung:habung@localhost:5432/habung?schema=public`
+- `REDIS_URL=redis://localhost:6379`
+
+Volume Postgres bernama `pgdata` (lihat `infra/docker-compose.yml`). MinIO/S3 opsional (contoh konfigurasi ter-comment di compose).
+
+## Android
+
+Build harness yang ada:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+cd android
+.\gradlew.bat :app:assembleDebug --console=plain
+# APK: android\app\build\outputs\apk\debug\app-debug.apk
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+Baseline `android/app/build.gradle.kts` memakai `applicationId = "id.habung.extracttest"`, `minSdk 26`, `targetSdk 36`, dan hanya dependency `play-services-auth:22.0.0`. Tambahkan dependency UI/network sendiri sesuai kebutuhan.
+
+## TypeScript (root)
+
+```bash
+npm install
+```
+
+`package.json` berisi `"test": "node --test test/"`. Di Node 22, direktori tidak otomatis di-expand; jalankan file tes secara eksplisit jika perlu:
+
+```bash
+node --test test/ingest.test.ts
+```
