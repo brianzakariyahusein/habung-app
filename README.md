@@ -1,5 +1,7 @@
 # Habung — Halo Bung, Ayo Nabung
 
+[![CI](https://github.com/brianzakariyahusein/habung-app/actions/workflows/ci.yml/badge.svg)](https://github.com/brianzakariyahusein/habung-app/actions/workflows/ci.yml)
+
 An AI-powered personal finance Android app: track transactions (manual, notifications, email, receipt OCR, chat/voice), manage multiple accounts, budgets, savings goals, subscriptions, and investments, with AI that **must not provide investment advice**.
 
 Full product and technical documentation lives in [`docs/`](docs/):
@@ -9,6 +11,25 @@ Full product and technical documentation lives in [`docs/`](docs/):
 - [`docs/3. TECHNICAL_DESIGN_DOCUMENT.md`](docs/3.%20TECHNICAL_DESIGN_DOCUMENT.md) — TDD (architecture, data schema, domain logic, API, roadmap)
 
 > **Repo status:** **setup / skeleton stage (Phase 0)**. Folder structure, dependencies, build config, and basic wiring are ready. UI, logic, API, and integrations are still **placeholders/examples** (marked `TODO(...)`) waiting to be implemented per the TDD.
+
+---
+
+## CI/CD (GitHub Actions)
+
+Workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+It runs automatically on every **pull request**, on pushes to `main`, and on manual dispatch (`workflow_dispatch`). Runs for the same PR are cancelled when new commits are pushed.
+
+| Job | Checks |
+|---|---|
+| **Backend** | `npm ci`, `prisma generate`, `lint`, unit tests (Vitest), e2e smoke test, `nest build` |
+| **Android** | JDK 21 + Android SDK 36, `./gradlew :app:assembleDebug :app:testDebugUnitTest`, uploads `habung-debug-apk` artifact (7 days) |
+
+Recommended GitHub setup for `main`:
+1. Go to **Settings → Branches → Add branch protection rule** (or **Rulesets**).
+2. Require a pull request before merging and require status checks **Backend (lint, test, build)** and **Android (build, unit tests)**.
+
+CD (deployment/publishing) is not configured yet because no deployment target is defined; add a separate workflow once the target (VPS/Docker registry/Play Store) is decided.
 
 ---
 
