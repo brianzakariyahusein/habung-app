@@ -1,41 +1,5 @@
-# Dependencies
 node_modules/
-
-# Build output
 dist/
-build/
-out/
 coverage/
-android/.gradle/
-android/.kotlin/
-android/local.properties
-android/app/build/
-android/build/
-android/captures/
-*.apk
-*.aab
-*.keystore
-*.jks
-
-# Environment & secrets
 .env
-.env.*
-!.env.example
-!.env.test.example
-
-# Generated
-backend/generated/
-backend/uploads/
-backend/tmp/
-
-# Local runtime data / logs
-*.log
-logs/
 .DS_Store
-Thumbs.db
-
-# IDE / editor
-.idea/
-.vscode/*
-!.vscode/settings.json
-*.iml
