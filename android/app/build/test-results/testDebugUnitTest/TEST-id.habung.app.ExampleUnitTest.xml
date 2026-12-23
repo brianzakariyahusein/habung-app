@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="id.habung.app.ExampleUnitTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-21T08:48:29.980Z" hostname="DESKTOP-VJ4K0AH" time="0.017">
+  <properties/>
+  <testcase name="addition_isCorrect" classname="id.habung.app.ExampleUnitTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
