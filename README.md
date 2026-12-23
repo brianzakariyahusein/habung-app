@@ -1,5 +1,5 @@
 # Habung — Halo Bung, Ayo Nabung
-
+ping
 [![CI](https://github.com/brianzakariyahusein/habung-app/actions/workflows/ci.yml/badge.svg)](https://github.com/brianzakariyahusein/habung-app/actions/workflows/ci.yml)
 
 An AI-powered personal finance Android app: track transactions (manual, notifications, email, receipt OCR, chat/voice), manage multiple accounts, budgets, savings goals, subscriptions, and investments, with AI that **must not provide investment advice**.
