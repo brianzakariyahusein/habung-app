@@ -1,3 +1,0 @@
-id.habung.app
-string app_name
-style Theme_Habung

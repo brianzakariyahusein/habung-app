@@ -1,8 +1,0 @@
-id.habung.app-pngs-0 D:\projects\habung-app\android\app\build\generated\res\pngs\debug
-id.habung.app-updated_navigation_xml-1 D:\projects\habung-app\android\app\build\generated\updated_navigation_xml\debug
-id.habung.app-packageDebugResources-2 D:\projects\habung-app\android\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
-id.habung.app-packageDebugResources-3 D:\projects\habung-app\android\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
-id.habung.app-debug-4 D:\projects\habung-app\android\app\build\intermediates\merged_res\debug\mergeDebugResources
-id.habung.app-debug-5 D:\projects\habung-app\android\app\src\debug\res
-id.habung.app-main-6 D:\projects\habung-app\android\app\src\main\res
-gradleHome-0 C:\Users\Brian\.gradle
