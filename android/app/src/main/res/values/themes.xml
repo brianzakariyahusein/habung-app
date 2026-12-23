@@ -1,4 +1,0 @@
-<resources>
-    <!-- Base XML theme; actual UI colors/typography are defined in Compose (ui/theme). -->
-    <style name="Theme.Habung" parent="android:Theme.Material.Light.NoActionBar" />
-</resources>
