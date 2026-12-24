@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:allowBackup="false"
+        android:label="Habung"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:usesCleartextTraffic="${usesCleartextTraffic}">
+
+        <!--
+            Capture-only service. The UI phase adds permissions explanation screens and the
+            launcher activity. The service only receives notifications for packages in the
+            server-synced allowlist and never receives email or OAuth credentials.
+        -->
+        <service
+            android:name=".capture.HabungNotificationListenerService"
+            android:exported="true"
+            android:label="Habung notification capture"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

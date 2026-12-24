@@ -1,0 +1,2853 @@
+openapi: 3.1.0
+info:
+  title: Habung API
+  version: 0.1.0
+  description: |
+    Backend API contract for Habung, a personal finance manager for Android.
+    Money amounts are integer minor units (`amountMinor`) unless stated otherwise
+    (market prices, quantities and percentages use decimal numbers).
+    All authenticated endpoints require a Bearer access token.
+    Errors use the envelope `{ "error": { "code", "message", "details?" } }`.
+  license:
+    name: UNLICENSED
+servers:
+  - url: http://localhost:3000
+    description: Local Docker Compose stack (all paths are prefixed with /v1)
+tags:
+  - name: Health
+  - name: Auth
+  - name: Users
+  - name: Catalog
+  - name: Accounts
+  - name: Categories
+  - name: Transactions
+  - name: Ingestion
+  - name: Attachments
+  - name: Budgets
+  - name: Savings
+  - name: Payment Routines
+  - name: Investments
+  - name: Chat
+  - name: Dashboard
+  - name: Insights
+  - name: Notifications
+  - name: Exports
+  - name: Imports
+  - name: Integrations
+  - name: Sync
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+      description: Client-generated key; replaying the same request returns the original response for 24 hours.
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples: [VALIDATION_ERROR, CONFLICT, NOT_FOUND, UNAUTHORIZED, AI_UNAVAILABLE]
+            message:
+              type: string
+            details: {}
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        service:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        checks:
+          type: object
+          properties:
+            database:
+              type: boolean
+            redis:
+              type: boolean
+            storage:
+              type: boolean
+    RegisterRequest:
+      type: object
+      required: [fullName, email, phoneNumber, password]
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+          minLength: 8
+          maxLength: 24
+          description: Indonesian or E.164 phone number.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        deviceName:
+          type: string
+          maxLength: 100
+        platform:
+          type: string
+          maxLength: 30
+          default: ANDROID
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+          description: Email address or phone number.
+        password:
+          type: string
+        deviceName:
+          type: string
+        platform:
+          type: string
+    GoogleAuthRequest:
+      type: object
+      required: [idToken]
+      properties:
+        idToken:
+          type: string
+        deviceName:
+          type: string
+        platform:
+          type: string
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+    AuthResponse:
+      type: object
+      required: [tokenType, accessToken, refreshToken, expiresIn, refreshExpiresIn, user]
+      properties:
+        tokenType:
+          type: string
+          const: Bearer
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          description: Access token lifetime in seconds.
+        refreshExpiresIn:
+          type: integer
+          description: Refresh token lifetime in seconds.
+        user:
+          $ref: '#/components/schemas/User'
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        phoneNumber:
+          type: string
+        googleEmailVerified:
+          type: boolean
+        status:
+          type: string
+          enum: [ACTIVE, PENDING_DELETION, DELETED]
+        profile: {}
+        preferences: {}
+    UpdateProfileRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 120
+        avatarStorageKey:
+          type: string
+        onboardingCompletedAt:
+          type: string
+          format: date-time
+        residenceLocation:
+          type: string
+        dailyNeedsNotes:
+          type: string
+        spendingHabitsNotes:
+          type: string
+        financialPreferences:
+          type: object
+          additionalProperties: true
+    UpdatePreferencesRequest:
+      type: object
+      properties:
+        timezone:
+          type: string
+          examples: [Asia/Jakarta]
+        language:
+          type: string
+          examples: [id]
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        weekStart:
+          type: string
+          enum: [MONDAY, SUNDAY]
+        budgetMonthStartDay:
+          type: integer
+          minimum: 1
+          maximum: 28
+        dateFormat:
+          type: string
+        theme:
+          type: string
+          enum: [SYSTEM, LIGHT, DARK]
+        homePage:
+          type: string
+        hideBalance:
+          type: boolean
+        usageAnalyticsEnabled:
+          type: boolean
+        personalizationEnabled:
+          type: boolean
+        aiHomeSuggestionsEnabled:
+          type: boolean
+        weeklyAiSummaryEnabled:
+          type: boolean
+        paymentRoutinesEnabled:
+          type: boolean
+    ReminderPreferenceRequest:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum:
+            [TRANSACTION_REMINDER, UNCATEGORIZED_REMINDER, BUDGET_ALERT,
+             PAYMENT_ROUTINE_DUE, SAVINGS_PROGRESS, INVESTMENT_PRICE_CHANGE,
+             WEEKLY_SUMMARY, FINANCE_TIP]
+        enabled:
+          type: boolean
+        preferredTime:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+    DeviceRequest:
+      type: object
+      required: [deviceName]
+      properties:
+        deviceName:
+          type: string
+          maxLength: 100
+        platform:
+          type: string
+          maxLength: 30
+        fcmToken:
+          type: string
+          maxLength: 512
+    Account:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        institutionCode:
+          type: string
+          nullable: true
+        institutionName:
+          type: string
+          nullable: true
+        institutionLogoKey:
+          type: string
+          nullable: true
+        accountNumber:
+          type: string
+          nullable: true
+        holderName:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum: [DEBIT, CREDIT, EWALLET, CASH, OTHER]
+        color:
+          type: string
+        icon:
+          type: string
+        currency:
+          type: string
+        initialBalanceMinor:
+          type: integer
+          format: int64
+        initialBalanceDate:
+          type: string
+          format: date-time
+        currentBalanceMinor:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [ACTIVE, ARCHIVED]
+        sortOrder:
+          type: integer
+        version:
+          type: integer
+        archivedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateAccountRequest:
+      type: object
+      required: [name, type, color, icon, initialBalanceMinor]
+      properties:
+        name:
+          type: string
+        institutionCode:
+          type: string
+        institutionName:
+          type: string
+        institutionLogoKey:
+          type: string
+        accountNumber:
+          type: string
+        holderName:
+          type: string
+        type:
+          type: string
+          enum: [DEBIT, CREDIT, EWALLET, CASH, OTHER]
+        color:
+          type: string
+        icon:
+          type: string
+        currency:
+          type: string
+          default: IDR
+        initialBalanceMinor:
+          type: integer
+          format: int64
+        initialBalanceDate:
+          type: string
+          format: date-time
+        sortOrder:
+          type: integer
+    UpdateAccountRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        institutionCode:
+          type: string
+        institutionName:
+          type: string
+        institutionLogoKey:
+          type: string
+        accountNumber:
+          type: string
+        holderName:
+          type: string
+        type:
+          type: string
+          enum: [DEBIT, CREDIT, EWALLET, CASH, OTHER]
+        color:
+          type: string
+        icon:
+          type: string
+        sortOrder:
+          type: integer
+        status:
+          type: string
+          enum: [ACTIVE, ARCHIVED]
+        version:
+          type: integer
+          description: Optimistic concurrency check; mismatch returns 409 CONFLICT with current record.
+    UpdateAccountBalanceRequest:
+      type: object
+      required: [initialBalanceMinor, initialBalanceDate]
+      properties:
+        initialBalanceMinor:
+          type: integer
+          format: int64
+        initialBalanceDate:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          maxLength: 500
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        type:
+          type: string
+          enum: [INCOME, EXPENSE]
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+        color:
+          type: string
+        isCustom:
+          type: boolean
+        status:
+          type: string
+          enum: [ACTIVE, ARCHIVED]
+    CategoryRequest:
+      type: object
+      required: [name, type, icon, color]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        type:
+          type: string
+          enum: [INCOME, EXPENSE]
+        description:
+          type: string
+        icon:
+          type: string
+        color:
+          type: string
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [INCOME, EXPENSE, TRANSFER_IN, TRANSFER_OUT]
+        amountMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          type: string
+          enum: [PENDING_REVIEW, POSTED, VOIDED]
+        source:
+          type: string
+          enum: [MANUAL, NOTIFICATION, EMAIL, RECEIPT, CHAT, VOICE]
+        transferGroupId:
+          type: string
+          format: uuid
+          nullable: true
+        duplicateOfTransactionId:
+          type: string
+          format: uuid
+          nullable: true
+        clientMutationId:
+          type: string
+          format: uuid
+          nullable: true
+        uncategorized:
+          type: boolean
+        categorizationSource:
+          type: string
+          nullable: true
+        extractionConfidence:
+          type: number
+          nullable: true
+        postedAt:
+          type: string
+          format: date-time
+          nullable: true
+        voidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        account: {}
+        category: {}
+    CreateTransactionRequest:
+      type: object
+      required: [accountId, type, amountMinor, occurredAt]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [INCOME, EXPENSE]
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        occurredAt:
+          type: string
+          format: date-time
+        categoryId:
+          type: string
+          format: uuid
+        description:
+          type: string
+          maxLength: 500
+        notes:
+          type: string
+          maxLength: 1000
+        attachmentIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+        clientMutationId:
+          type: string
+          format: uuid
+        confirmDuplicate:
+          type: boolean
+          default: false
+    UpdateTransactionRequest:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [INCOME, EXPENSE]
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        categoryId:
+          type: string
+          format: uuid
+        description:
+          type: string
+        notes:
+          type: string
+    CreateTransferRequest:
+      type: object
+      required: [fromAccountId, toAccountId, amountMinor, occurredAt]
+      properties:
+        fromAccountId:
+          type: string
+          format: uuid
+        toAccountId:
+          type: string
+          format: uuid
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        occurredAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+        notes:
+          type: string
+        clientMutationId:
+          type: string
+          format: uuid
+    NotificationIngestionRequest:
+      type: object
+      required: [packageName, notificationKeyHash]
+      properties:
+        packageName:
+          type: string
+          description: Android package from the server allowlist.
+        notificationKeyHash:
+          type: string
+          description: Hash of the notification key (no raw notification archive).
+        title:
+          type: string
+        text:
+          type: string
+        bigText:
+          type: string
+        subText:
+          type: string
+        postTime:
+          type: string
+          format: date-time
+    EmailIngestionRequest:
+      type: object
+      required: [sender]
+      properties:
+        sender:
+          type: string
+          format: email
+        subject:
+          type: string
+        body:
+          type: string
+        receivedAt:
+          type: string
+          format: date-time
+        messageId:
+          type: string
+    IngestionResult:
+      type: object
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [POSTED, PENDING_REVIEW, REJECTED, MERGED, DUPLICATE]
+        eventStatus:
+          type: string
+          enum: [RECEIVED, PARSED, NEEDS_REVIEW, POSTED, MERGED, REJECTED, DUPLICATE, FAILED]
+        transaction:
+          $ref: '#/components/schemas/Transaction'
+        merged:
+          type: boolean
+        duplicateScore:
+          type: number
+        message:
+          type: string
+    Budget:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        categoryId:
+          type: string
+          format: uuid
+        amountMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        periodType:
+          type: string
+          enum: [DAILY, WEEKLY, MONTHLY]
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum: [ACTIVE, ARCHIVED]
+    CreateBudgetRequest:
+      type: object
+      required: [categoryId, amountMinor, periodType, startDate]
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        periodType:
+          type: string
+          enum: [DAILY, WEEKLY, MONTHLY]
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        currency:
+          type: string
+    SavingsGoalRequest:
+      type: object
+      required: [name, targetAmountMinor, icon]
+      properties:
+        name:
+          type: string
+        targetAmountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        targetDate:
+          type: string
+          format: date
+        icon:
+          type: string
+        currency:
+          type: string
+    ContributionRequest:
+      type: object
+      required: [amountMinor, contributedAt]
+      properties:
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        contributedAt:
+          type: string
+          format: date
+        sourceAccountId:
+          type: string
+          format: uuid
+          description: Informational only; savings contributions never modify account balances.
+        note:
+          type: string
+    PaymentRoutineRequest:
+      type: object
+      required: [name, amountMinor, periodType, startDate]
+      properties:
+        name:
+          type: string
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        periodType:
+          type: string
+          enum: [DAILY, WEEKLY, MONTHLY, YEARLY]
+        startDate:
+          type: string
+          format: date
+        categoryId:
+          type: string
+          format: uuid
+        reminder7dEnabled:
+          type: boolean
+        reminder1dEnabled:
+          type: boolean
+    Instrument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        symbol:
+          type: string
+        name:
+          type: string
+        assetType:
+          type: string
+          enum: [MUTUAL_FUND, STOCK, CRYPTO, GOLD, INDEX]
+        exchange:
+          type: string
+          nullable: true
+        currency:
+          type: string
+        unitLabel:
+          type: string
+          nullable: true
+        isTradable:
+          type: boolean
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+        price:
+          type: number
+          nullable: true
+        previousClose:
+          type: number
+          nullable: true
+        changePercent:
+          type: number
+          nullable: true
+        quotedAt:
+          type: string
+          format: date-time
+          nullable: true
+        freshness:
+          type: string
+          nullable: true
+          enum: [LIVE, DELAYED, STALE, null]
+        priceAvailable:
+          type: boolean
+    CreateInvestmentTransactionRequest:
+      type: object
+      required: [instrumentId, side, occurredAt]
+      properties:
+        instrumentId:
+          type: string
+          format: uuid
+        side:
+          type: string
+          enum: [BUY, SELL]
+        amountMinor:
+          type: integer
+          format: int64
+          description: Required for BUY; optional for SELL if quantity is provided.
+        quantity:
+          type: number
+          description: Optional for SELL.
+        occurredAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+        clientMutationId:
+          type: string
+          format: uuid
+    ChatMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        inputMode:
+          type: string
+          enum: [TEXT, VOICE]
+    ChatReply:
+      type: object
+      properties:
+        messageId:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+        reply:
+          type: string
+        draft:
+          type: object
+          nullable: true
+          additionalProperties: true
+        intent:
+          type: string
+        guardrailBlocked:
+          type: boolean
+        requiresConfirmation:
+          type: boolean
+    ChatConfirmRequest:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [INCOME, EXPENSE]
+        amountMinor:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        categoryId:
+          type: string
+          format: uuid
+        description:
+          type: string
+        notes:
+          type: string
+    SyncMutation:
+      type: object
+      required: [clientMutationId, entity, operation]
+      properties:
+        clientMutationId:
+          type: string
+          format: uuid
+        entity:
+          type: string
+          enum:
+            [TRANSACTION, TRANSFER, ACCOUNT, CATEGORY, BUDGET, SAVINGS_GOAL,
+             SAVINGS_CONTRIBUTION, PAYMENT_ROUTINE, INVESTMENT_TRANSACTION]
+        operation:
+          type: string
+          enum: [CREATE, UPDATE, DELETE]
+        entityId:
+          type: string
+          format: uuid
+          description: Required for UPDATE and DELETE.
+        payload:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+          description: Optional optimistic concurrency version (accounts).
+    SyncPushRequest:
+      type: object
+      required: [mutations]
+      properties:
+        mutations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMutation'
+    SyncPushResult:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              clientMutationId:
+                type: string
+                format: uuid
+              entity:
+                type: string
+              operation:
+                type: string
+              status:
+                type: string
+                enum: [APPLIED, REJECTED]
+              result: {}
+              error:
+                $ref: '#/components/schemas/ErrorResponse/properties/error'
+        appliedCount:
+          type: integer
+        rejectedCount:
+          type: integer
+        serverTime:
+          type: string
+          format: date-time
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found or not owned by the authenticated user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+security:
+  - bearerAuth: []
+paths:
+  /v1/health:
+    get:
+      tags: [Health]
+      security: []
+      summary: Liveness/readiness of database, Redis and object storage
+      responses:
+        '200':
+          description: Health status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /v1/auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register with full name, email, phone number and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Registered and signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email or phone already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /v1/auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login with email or phone number plus password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '201':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/auth/google:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login or register with a server-validated Google ID token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthRequest'
+      responses:
+        '201':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate a refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '201':
+          description: New token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+  /v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the refresh token for this device
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '201':
+          description: Revoked
+  /v1/auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Revoke all refresh tokens for every device
+      responses:
+        '201':
+          description: Revoked
+  /v1/users/me:
+    get:
+      tags: [Users]
+      summary: Read current profile and preferences
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+    patch:
+      tags: [Users]
+      summary: Update profile and onboarding information
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated user
+    delete:
+      tags: [Users]
+      summary: Delete account according to retention policy
+      responses:
+        '200':
+          description: Deleted
+  /v1/users/me/preferences:
+    get:
+      tags: [Users]
+      summary: Read user preferences
+      responses:
+        '200':
+          description: Preferences
+    patch:
+      tags: [Users]
+      summary: Update preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePreferencesRequest'
+      responses:
+        '200':
+          description: Updated preferences
+  /v1/reminders/preferences:
+    get:
+      tags: [Users]
+      summary: List reminder preferences per type
+      responses:
+        '200':
+          description: Reminder preferences
+    patch:
+      tags: [Users]
+      summary: Update one reminder preference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReminderPreferenceRequest'
+      responses:
+        '200':
+          description: Updated reminder preference
+  /v1/devices:
+    get:
+      tags: [Users]
+      summary: List connected devices
+      responses:
+        '200':
+          description: Devices
+    post:
+      tags: [Users]
+      summary: Register or refresh an FCM device token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRequest'
+      responses:
+        '201':
+          description: Registered device
+  /v1/devices/{id}:
+    delete:
+      tags: [Users]
+      summary: Revoke a device session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Device removed
+  /v1/catalogs/institutions:
+    get:
+      tags: [Catalog]
+      summary: Bank and e-wallet institution catalog
+      responses:
+        '200':
+          description: Catalog items with code, name, type, logoKey and color
+  /v1/notification-sources:
+    get:
+      tags: [Catalog]
+      summary: Allowed Android notification packages and parser versions
+      responses:
+        '200':
+          description: Source allowlist for local filtering
+  /v1/accounts:
+    get:
+      tags: [Accounts]
+      summary: List accounts (masked account numbers)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, ARCHIVED]
+        - name: includeArchived
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Account list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Account'
+    post:
+      tags: [Accounts]
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccountRequest'
+      responses:
+        '201':
+          description: Created account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+  /v1/accounts/{id}:
+    get:
+      tags: [Accounts]
+      summary: Read an account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Accounts]
+      summary: Update account info or archive/restore
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccountRequest'
+      responses:
+        '200':
+          description: Updated account
+        '409':
+          description: CONFLICT with current record when version is stale
+    delete:
+      tags: [Accounts]
+      summary: Archive an account (soft delete)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Archived account
+  /v1/accounts/{id}/balance:
+    patch:
+      tags: [Accounts]
+      summary: Edit initial balance/date, recompute current balance and write an audit row
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccountBalanceRequest'
+      responses:
+        '200':
+          description: Updated account and audit entry
+  /v1/accounts/{id}/audits:
+    get:
+      tags: [Accounts]
+      summary: Balance and account audit history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Audit entries
+  /v1/categories:
+    get:
+      tags: [Categories]
+      summary: List system and custom categories
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [INCOME, EXPENSE]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE, ARCHIVED]
+        - name: includeArchived
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+    post:
+      tags: [Categories]
+      summary: Create a custom category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryRequest'
+      responses:
+        '201':
+          description: Created category
+  /v1/categories/{id}:
+    patch:
+      tags: [Categories]
+      summary: Update a custom category (system categories are immutable)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryRequest'
+      responses:
+        '200':
+          description: Updated category
+    delete:
+      tags: [Categories]
+      summary: Archive a custom category
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Archived category
+  /v1/transactions:
+    get:
+      tags: [Transactions]
+      summary: List and filter transactions
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: accountId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [INCOME, EXPENSE, TRANSFER_IN, TRANSFER_OUT]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING_REVIEW, POSTED, VOIDED]
+        - name: source
+          in: query
+          schema:
+            type: string
+            enum: [MANUAL, NOTIFICATION, EMAIL, RECEIPT, CHAT, VOICE]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: uncategorized
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Paginated transactions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transaction'
+                  page:
+                    type: object
+                    properties:
+                      nextCursor:
+                        type: string
+                        nullable: true
+    post:
+      tags: [Transactions]
+      summary: Create an INCOME or EXPENSE transaction
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransactionRequest'
+      responses:
+        '201':
+          description: Created transaction (or duplicate warning/confirmation flow)
+        '400':
+          $ref: '#/components/responses/ValidationError'
+  /v1/transactions/{id}:
+    get:
+      tags: [Transactions]
+      summary: Read a transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Transaction with attachments and duplicate details
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Transactions]
+      summary: Update a transaction atomically
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTransactionRequest'
+      responses:
+        '200':
+          description: Updated transaction
+    delete:
+      tags: [Transactions]
+      summary: Void a transaction (soft delete, reverses ledger effect)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Voided transaction
+  /v1/transactions/{id}/category:
+    patch:
+      tags: [Transactions]
+      summary: Correct a transaction category and record learning feedback
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryId]
+              properties:
+                categoryId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Transaction with updated category
+  /v1/transactions/{id}/confirm:
+    post:
+      tags: [Transactions]
+      summary: Confirm a PENDING_REVIEW transaction (optionally with corrections)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Posted transaction
+  /v1/transactions/{id}/dismiss:
+    post:
+      tags: [Transactions]
+      summary: Dismiss/reject a PENDING_REVIEW transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Dismissed
+  /v1/transactions/{id}/sources:
+    get:
+      tags: [Transactions]
+      summary: Linked ingestion sources (e.g. notification + email merged into one canonical transaction)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Linked source events and statuses
+  /v1/transactions/{id}/sources/{eventId}/unmerge:
+    post:
+      tags: [Transactions]
+      summary: Split an incorrectly merged source into a new PENDING_REVIEW transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: New pending transaction and audit SOURCE_SPLIT
+        '409':
+          description: Cannot split from a voided transaction
+  /v1/transfers:
+    post:
+      tags: [Transactions]
+      summary: Create an atomic transfer pair (also used for cash withdrawal to a CASH account)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransferRequest'
+      responses:
+        '201':
+          description: Transfer group with both legs and refreshed account balances
+  /v1/ingestions/notification:
+    post:
+      tags: [Ingestion]
+      summary: Ingest a locally filtered notification candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationIngestionRequest'
+      responses:
+        '200':
+          description: Parsing/dedupe decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionResult'
+  /v1/ingestions/email:
+    post:
+      tags: [Ingestion]
+      summary: Ingest an email transaction candidate (used by Gmail sync and tests)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailIngestionRequest'
+      responses:
+        '200':
+          description: Parsing/dedupe decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionResult'
+  /v1/attachments:
+    post:
+      tags: [Attachments]
+      summary: Upload a receipt/bill attachment (multipart field `file`; max 10 MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Attachment metadata
+  /v1/attachments/{id}:
+    get:
+      tags: [Attachments]
+      summary: Attachment metadata and short-lived signed URL
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Attachment
+    delete:
+      tags: [Attachments]
+      summary: Soft-delete attachment and remove stored object
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Removed
+  /v1/receipts/extract:
+    post:
+      tags: [Attachments]
+      summary: Extract receipt draft fields from OCR text (never auto-posts)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ocrText]
+              properties:
+                ocrText:
+                  type: string
+                  maxLength: 20000
+                attachmentId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Editable draft with field confidence and requiresConfirmation=true
+  /v1/transactions/{id}/attachments:
+    post:
+      tags: [Attachments]
+      summary: Link an attachment to an existing transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attachmentId]
+              properties:
+                attachmentId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Linked attachment
+  /v1/budgets:
+    get:
+      tags: [Budgets]
+      summary: List budgets
+      parameters:
+        - name: includeArchived
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Budgets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Budget'
+    post:
+      tags: [Budgets]
+      summary: Create a budget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBudgetRequest'
+      responses:
+        '201':
+          description: Created budget
+        '409':
+          description: BUDGET_EXISTS for same category and period
+  /v1/budgets/status:
+    get:
+      tags: [Budgets]
+      summary: Per-category usage, remaining amount and aggregate summary for the active window
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [DAILY, WEEKLY, MONTHLY]
+            default: MONTHLY
+      responses:
+        '200':
+          description: Budget status
+  /v1/budgets/{id}:
+    patch:
+      tags: [Budgets]
+      summary: Update a budget
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBudgetRequest'
+      responses:
+        '200':
+          description: Updated budget
+    delete:
+      tags: [Budgets]
+      summary: Archive a budget
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Archived budget
+  /v1/budget-recommendations:
+    post:
+      tags: [Budgets]
+      summary: Deterministic budget recommendations (never auto-applied)
+      responses:
+        '201':
+          description: Recommendations
+  /v1/savings-goals:
+    get:
+      tags: [Savings]
+      summary: List savings goals with progress and estimated completion date
+      parameters:
+        - name: includeArchived
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Savings goals
+    post:
+      tags: [Savings]
+      summary: Create a savings goal (tracking only; no ledger effect)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavingsGoalRequest'
+      responses:
+        '201':
+          description: Created goal
+  /v1/savings-goals/{id}:
+    get:
+      tags: [Savings]
+      summary: Read a savings goal and contributions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Goal detail
+    patch:
+      tags: [Savings]
+      summary: Update a savings goal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated goal
+    delete:
+      tags: [Savings]
+      summary: Archive a savings goal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Archived goal
+  /v1/savings-goals/{id}/contributions:
+    get:
+      tags: [Savings]
+      summary: List confirmed/voided contributions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Contributions
+    post:
+      tags: [Savings]
+      summary: Record a contribution (tracking only; never changes account balances)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContributionRequest'
+      responses:
+        '201':
+          description: Contribution and updated goal progress
+  /v1/savings-goals/{id}/contributions/{cid}/void:
+    post:
+      tags: [Savings]
+      summary: Void a savings contribution
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Voided contribution
+  /v1/payment-routines:
+    get:
+      tags: [Payment Routines]
+      summary: List payment routines with next due dates
+      parameters:
+        - name: includeArchived
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Routines
+    post:
+      tags: [Payment Routines]
+      summary: Create a payment routine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRoutineRequest'
+      responses:
+        '201':
+          description: Created routine
+  /v1/payment-routines/summary:
+    get:
+      tags: [Payment Routines]
+      summary: Estimated monthly total and upcoming bills ordered by due date
+      responses:
+        '200':
+          description: Summary
+  /v1/payment-routines/suggestions:
+    get:
+      tags: [Payment Routines]
+      summary: Detected recurring expense suggestions (never auto-created)
+      responses:
+        '200':
+          description: Suggestions
+  /v1/payment-routines/suggestions/{id}/accept:
+    post:
+      tags: [Payment Routines]
+      summary: Accept a recurring-expense suggestion as a routine
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          description: Created routine
+  /v1/payment-routines/preferences:
+    get:
+      tags: [Payment Routines]
+      summary: Read payment routine feature/reminder preferences
+      responses:
+        '200':
+          description: Preferences
+    patch:
+      tags: [Payment Routines]
+      summary: Update payment routine preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paymentRoutinesEnabled:
+                  type: boolean
+                reminder7dEnabled:
+                  type: boolean
+                reminder1dEnabled:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated preferences
+  /v1/payment-routines/{id}:
+    get:
+      tags: [Payment Routines]
+      summary: Read a payment routine
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Routine
+    patch:
+      tags: [Payment Routines]
+      summary: Update a payment routine
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated routine
+    delete:
+      tags: [Payment Routines]
+      summary: Archive a payment routine
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Archived routine
+  /v1/instruments:
+    get:
+      tags: [Investments]
+      summary: Instrument catalog with latest quotes
+      parameters:
+        - name: assetType
+          in: query
+          schema:
+            type: string
+            enum: [MUTUAL_FUND, STOCK, CRYPTO, GOLD, INDEX]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Instruments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Instrument'
+  /v1/instruments/{id}:
+    get:
+      tags: [Investments]
+      summary: Instrument detail with quote freshness and user position
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Instrument detail
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/instruments/{id}/history:
+    get:
+      tags: [Investments]
+      summary: Price history for charting (falls back to available points and freshness)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [1H, 1M, 3M, 1T, ALL]
+            default: 1M
+      responses:
+        '200':
+          description: Price history points
+  /v1/market/quotes:
+    get:
+      tags: [Investments]
+      summary: Latest quotes for multiple instruments
+      parameters:
+        - name: instrumentIds
+          in: query
+          schema:
+            type: string
+            description: Comma-separated instrument UUIDs
+        - name: symbols
+          in: query
+          schema:
+            type: string
+            description: Comma-separated symbols
+      responses:
+        '200':
+          description: Quotes with freshness labels
+  /v1/investments/portfolio:
+    get:
+      tags: [Investments]
+      summary: Portfolio value, cost basis, realized/unrealized PnL, allocation and holdings
+      responses:
+        '200':
+          description: Portfolio (separate from account balances and budgets)
+  /v1/investments/transactions:
+    get:
+      tags: [Investments]
+      summary: List investment transactions
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: instrumentId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Paginated investment transactions
+    post:
+      tags: [Investments]
+      summary: Record a BUY or SELL (never changes operational account balances)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvestmentTransactionRequest'
+      responses:
+        '201':
+          description: Recorded investment transaction
+        '422':
+          description: INSTRUMENT_NOT_TRADABLE, MARKET_PRICE_UNAVAILABLE or INSUFFICIENT_HOLDINGS
+  /v1/investments/transactions/{id}:
+    delete:
+      tags: [Investments]
+      summary: Void an investment transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Voided investment transaction
+  /v1/chat/sessions:
+    get:
+      tags: [Chat]
+      summary: List chat sessions
+      responses:
+        '200':
+          description: Sessions
+    post:
+      tags: [Chat]
+      summary: Create a chat session
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+      responses:
+        '201':
+          description: Created session
+  /v1/chat/sessions/{id}/messages:
+    get:
+      tags: [Chat]
+      summary: List messages and drafts in a session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Messages
+  /v1/chat/messages:
+    post:
+      tags: [Chat]
+      summary: Send a text/voice transcript message; returns a reply and optional confirmable draft
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatMessageRequest'
+      responses:
+        '200':
+          description: Assistant reply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatReply'
+  /v1/chat/messages/{id}/confirm:
+    post:
+      tags: [Chat]
+      summary: Confirm/edit a chat draft and post the transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatConfirmRequest'
+      responses:
+        '200':
+          description: Posted transaction linked to the chat draft
+  /v1/chat/messages/{id}/discard:
+    post:
+      tags: [Chat]
+      summary: Discard a chat draft without posting
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Draft discarded
+  /v1/speech/transcribe:
+    post:
+      tags: [Chat]
+      summary: Optional server STT adapter (returns AI_UNAVAILABLE when not configured)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transcript:
+                  type: string
+                locale:
+                  type: string
+      responses:
+        '200':
+          description: Transcript
+        '503':
+          description: AI_UNAVAILABLE; use the editable transcript fallback
+  /v1/dashboard/home:
+    get:
+      tags: [Dashboard]
+      summary: Home aggregate (balances, budget summary, top 3 wallets, latest 5 transactions, savings, separate investment value, unread count)
+      responses:
+        '200':
+          description: Dashboard home payload
+  /v1/dashboard/summary:
+    get:
+      tags: [Dashboard]
+      summary: Balance and period income/expense/net cashflow totals
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Summary
+  /v1/dashboard/categories:
+    get:
+      tags: [Dashboard]
+      summary: Operational expense distribution per category
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Category distribution
+  /v1/dashboard/cashflow:
+    get:
+      tags: [Dashboard]
+      summary: Cashflow per time bucket
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: bucket
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly]
+            default: daily
+      responses:
+        '200':
+          description: Cashflow buckets
+  /v1/dashboard/budgets:
+    get:
+      tags: [Dashboard]
+      summary: Budget progress for a period
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [DAILY, WEEKLY, MONTHLY]
+      responses:
+        '200':
+          description: Budget progress
+  /v1/dashboard/savings:
+    get:
+      tags: [Dashboard]
+      summary: Savings progress and estimated completion
+      responses:
+        '200':
+          description: Savings summary
+  /v1/insights:
+    get:
+      tags: [Insights]
+      summary: Stored insights (deterministic fallback when AI is unavailable)
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Insights
+  /v1/insights/refresh:
+    post:
+      tags: [Insights]
+      summary: Refresh insights (rate-limited)
+      responses:
+        '200':
+          description: Generated insights
+        '429':
+          description: RATE_LIMITED
+  /v1/notifications:
+    get:
+      tags: [Notifications]
+      summary: Notification center list
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Notifications
+  /v1/notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Unread notification count
+      responses:
+        '200':
+          description: '{ "unreadCount": number }'
+  /v1/notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark one notification read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Notification marked read
+  /v1/notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all notifications read
+      responses:
+        '200':
+          description: Updated count
+  /v1/exports:
+    post:
+      tags: [Exports]
+      summary: Create a CSV export job (stored privately and downloadable via short-lived URL)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              properties:
+                source:
+                  type: string
+                  enum: [ACTIVITY, PRIVACY]
+                format:
+                  type: string
+                  enum: [CSV]
+                filters:
+                  type: object
+                  properties:
+                    month:
+                      type: integer
+                      minimum: 1
+                      maximum: 12
+                    year:
+                      type: integer
+                    accountId:
+                      type: string
+                      format: uuid
+                    categoryId:
+                      type: string
+                      format: uuid
+                    types:
+                      type: array
+                      items:
+                        type: string
+                    status:
+                      type: string
+                    source:
+                      type: string
+                    from:
+                      type: string
+                    to:
+                      type: string
+      responses:
+        '201':
+          description: Export job
+    get:
+      tags: [Exports]
+      summary: List export jobs
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Export jobs
+  /v1/exports/{id}:
+    get:
+      tags: [Exports]
+      summary: Export job status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Export job
+  /v1/exports/{id}/download-url:
+    post:
+      tags: [Exports]
+      summary: Create a temporary signed download URL for the owner
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Signed URL and expiry
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: EXPORT_NOT_READY
+  /v1/imports:
+    post:
+      tags: [Imports]
+      summary: Upload historical CSV (multipart `file`, plus `accountId`, `rangeOption`)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, accountId]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                accountId:
+                  type: string
+                  format: uuid
+                rangeOption:
+                  type: string
+                  enum: [LAST_7_DAYS, LAST_30_DAYS, CUSTOM]
+      responses:
+        '201':
+          description: Batch preview and validation report; stored only as historical data
+  /v1/imports/{id}:
+    get:
+      tags: [Imports]
+      summary: Import batch status and error report
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Import batch
+  /v1/imports/{id}/commit:
+    post:
+      tags: [Imports]
+      summary: Commit valid historical rows (never touches the operational ledger)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Committed batch
+  /v1/historical-transactions:
+    get:
+      tags: [Imports]
+      summary: Paginated historical transactions (separate from operational data)
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: from
+          in: query
+          schema:
+            type: string
+        - name: to
+          in: query
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [INCOME, EXPENSE]
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: accountId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: importBatchId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Historical rows
+  /v1/integrations/gmail/connect:
+    post:
+      tags: [Integrations]
+      summary: Start Gmail OAuth (Authorization Code + PKCE); returns authorization URL
+      responses:
+        '201':
+          description: Authorization URL, state and expiry (tokens never leave the server)
+  /v1/integrations/gmail/callback:
+    get:
+      tags: [Integrations]
+      security: []
+      summary: OAuth callback; exchanges code and stores encrypted tokens server-side
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Gmail integration connected
+        '400':
+          description: OAUTH_STATE_INVALID or OAUTH_EXCHANGE_FAILED
+  /v1/integrations:
+    get:
+      tags: [Integrations]
+      summary: List connected integrations and sync status
+      responses:
+        '200':
+          description: Integrations
+  /v1/integrations/gmail/sync:
+    post:
+      tags: [Integrations]
+      summary: Trigger incremental Gmail sync (candidates are merged/deduped through ingestion)
+      responses:
+        '200':
+          description: Sync counts and lastSyncAt
+        '404':
+          description: Gmail integration not found
+  /v1/integrations/gmail:
+    delete:
+      tags: [Integrations]
+      summary: Disconnect Gmail, revoke token at Google and delete stored tokens
+      responses:
+        '200':
+          description: Disconnected
+  /v1/sync/pull:
+    get:
+      tags: [Sync]
+      summary: Pull changed entities for offline reconciliation since cursor
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            format: date-time
+          description: Cursor returned by the previous pull; omit for initial sync.
+      responses:
+        '200':
+          description: Changed entities and next cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cursor:
+                    type: string
+                    format: date-time
+                  previousCursor:
+                    type: string
+                    nullable: true
+                  serverTime:
+                    type: string
+                    format: date-time
+                  limitPerEntity:
+                    type: integer
+                  entities:
+                    type: object
+                    properties:
+                      accounts:
+                        type: array
+                        items:
+                          type: object
+                      categories:
+                        type: array
+                        items:
+                          type: object
+                      transactions:
+                        type: array
+                        items:
+                          type: object
+                      budgets:
+                        type: array
+                        items:
+                          type: object
+                      savingsGoals:
+                        type: array
+                        items:
+                          type: object
+                      savingsContributions:
+                        type: array
+                        items:
+                          type: object
+                      paymentRoutines:
+                        type: array
+                        items:
+                          type: object
+                      investmentTransactions:
+                        type: array
+                        items:
+                          type: object
+                      notifications:
+                        type: array
+                        items:
+                          type: object
+                      preferences:
+                        type: object
+                        nullable: true
+                      profile:
+                        type: object
+                        nullable: true
+                      pendingChatDrafts:
+                        type: array
+                        items:
+                          type: object
+  /v1/sync/push:
+    post:
+      tags: [Sync]
+      summary: Push offline mutations with per-mutation clientMutationId idempotency
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncPushRequest'
+      responses:
+        '200':
+          description: Per-mutation apply/reject results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncPushResult'

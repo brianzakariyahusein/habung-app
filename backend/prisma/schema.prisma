@@ -1,0 +1,1052 @@
+// Habung backend schema — aligned with TDD Section 5.2.
+// Money is stored as BIGINT minor units + currency; quantities/prices as DECIMAL(24,8).
+// All tables owned by a user carry user_id and services always scope queries by it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  DELETED
+}
+
+enum Theme {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+enum WeekStart {
+  MONDAY
+  SUNDAY
+}
+
+enum ReminderType {
+  UNCATEGORIZED_EVENING
+  BUDGET_ALERT
+  PAYMENT_ROUTINE_7D
+  PAYMENT_ROUTINE_1D
+  SAVINGS_GOAL
+  INVESTMENT_PRICE_CHANGE
+  FINANCE_TIPS
+  NEW_TRANSACTION
+  WEEKLY_SUMMARY
+}
+
+enum AccountType {
+  DEBIT
+  CREDIT
+  EWALLET
+  CASH
+  OTHER
+}
+
+enum AccountStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum AccountBalanceAuditAction {
+  EDIT_INITIAL_BALANCE
+  EDIT_ACCOUNT_INFO
+  ARCHIVE
+  RESTORE
+}
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+}
+
+enum CategoryStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+enum TransactionStatus {
+  PENDING_REVIEW
+  POSTED
+  VOIDED
+}
+
+enum TransactionSource {
+  MANUAL
+  NOTIFICATION
+  EMAIL
+  RECEIPT
+  CHAT
+  VOICE
+}
+
+enum CategorizationSource {
+  SYSTEM_DEFAULT
+  USER_CORRECTED
+  LEARNED_RULE
+  AI
+}
+
+enum TransactionAuditAction {
+  CREATED
+  UPDATED
+  CONFIRMED
+  DISMISSED
+  VOIDED
+  CATEGORY_CHANGED
+  DUPLICATE_LINKED
+  SOURCE_MERGED
+  SOURCE_SPLIT
+  ATTACHMENT_LINKED
+}
+
+enum IngestionSource {
+  NOTIFICATION
+  EMAIL
+  RECEIPT
+}
+
+enum IngestionStatus {
+  RECEIVED
+  PARSED
+  NEEDS_REVIEW
+  POSTED
+  MERGED
+  REJECTED
+  DUPLICATE
+  FAILED
+}
+
+enum OcrStatus {
+  NOT_STARTED
+  TEXT_EXTRACTED
+  PARSED
+  FAILED
+}
+
+enum ImportRangeOption {
+  LAST_7_DAYS
+  LAST_30_DAYS
+  CUSTOM
+}
+
+enum ImportStatus {
+  UPLOADED
+  VALIDATING
+  PREVIEW_READY
+  IMPORTING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum HistoricalTransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum BudgetPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum BudgetStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum SavingsGoalStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum SavingsContributionStatus {
+  CONFIRMED
+  VOIDED
+}
+
+enum PaymentPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum PaymentRoutineStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum AssetType {
+  MUTUAL_FUND
+  STOCK
+  CRYPTO
+  GOLD
+  INDEX
+}
+
+enum InstrumentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum MarketFreshness {
+  LIVE
+  DELAYED
+  STALE
+}
+
+enum MarketInterval {
+  INTRADAY
+  DAILY
+}
+
+enum InvestmentSide {
+  BUY
+  SELL
+}
+
+enum InvestmentTransactionStatus {
+  POSTED
+  VOIDED
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum InputMode {
+  TEXT
+  VOICE
+}
+
+enum DraftStatus {
+  NONE
+  DRAFT
+  CONFIRMED
+  DISCARDED
+}
+
+enum IntegrationProvider {
+  GMAIL
+}
+
+enum IntegrationType {
+  EMAIL
+}
+
+enum IntegrationStatus {
+  CONNECTED
+  ERROR
+  DISCONNECTED
+}
+
+enum AiInsightType {
+  SPENDING_PATTERN
+  BUDGET_SUGGESTION
+  UNUSUAL_SPENDING
+  WEEKLY_SUMMARY
+  GENERAL
+}
+
+enum ReminderDeliveryStatus {
+  SCHEDULED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum NotificationType {
+  NEW_TRANSACTION
+  BUDGET_ALERT
+  PAYMENT_ROUTINE_DUE
+  SAVINGS_PROGRESS
+  INVESTMENT_PRICE_CHANGE
+  UNCATEGORIZED_REMINDER
+  FINANCE_TIP
+  WEEKLY_SUMMARY
+  SYSTEM
+}
+
+enum ExportSource {
+  ACTIVITY
+  PRIVACY
+}
+
+enum ExportFormat {
+  CSV
+}
+
+enum ExportStatus {
+  QUEUED
+  PROCESSING
+  READY
+  FAILED
+  EXPIRED
+}
+
+model User {
+  id                  String     @id @default(uuid()) @db.Uuid
+  email               String     @unique
+  phoneNumber         String?    @unique @map("phone_number")
+  passwordHash        String?    @map("password_hash")
+  googleSubject       String?    @unique @map("google_subject")
+  googleEmailVerified Boolean    @default(false) @map("google_email_verified")
+  status              UserStatus @default(ACTIVE)
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile                 UserProfile?
+  preferences             UserPreference?
+  devices                 Device[]
+  refreshTokens           RefreshToken[]
+  accounts                Account[]
+  accountBalanceAudits    AccountBalanceAudit[]
+  categories              Category[]
+  transactions            Transaction[]
+  transactionAuditLogs    TransactionAuditLog[]
+  ingestionEvents         IngestionEvent[]
+  receiptAttachments      ReceiptAttachment[]
+  historicalImportBatches HistoricalImportBatch[]
+  historicalTransactions  HistoricalTransaction[]
+  budgets                 Budget[]
+  savingsGoals            SavingsGoal[]
+  savingsContributions    SavingsContribution[]
+  paymentRoutines         PaymentRoutine[]
+  investmentTransactions  InvestmentTransaction[]
+  chatMessages            ChatMessage[]
+  categorizationFeedback  CategorizationFeedback[]
+  categoryRules           CategoryRule[]
+  integrationSources      IntegrationSource[]
+  oauthStates             OAuthState[]
+  aiInsights              AiInsight[]
+  reminderPreferences     ReminderPreference[]
+  reminderDeliveries      ReminderDelivery[]
+  notifications           Notification[]
+  exportJobs              ExportJob[]
+  idempotencyKeys         IdempotencyKey[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  userId                String    @id @map("user_id") @db.Uuid
+  fullName              String    @map("full_name")
+  avatarStorageKey      String?   @map("avatar_storage_key")
+  onboardingCompletedAt DateTime? @map("onboarding_completed_at") @db.Timestamptz(6)
+  residenceLocation     String?   @map("residence_location")
+  dailyNeedsNotes       String?   @map("daily_needs_notes")
+  spendingHabitsNotes   String?   @map("spending_habits_notes")
+  financialPreferences  Json?     @map("financial_preferences")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model UserPreference {
+  userId                   String    @id @map("user_id") @db.Uuid
+  timezone                 String    @default("Asia/Jakarta")
+  language                 String    @default("id-ID")
+  currency                 String    @default("IDR") @db.Char(3)
+  weekStart                WeekStart @default(MONDAY) @map("week_start")
+  budgetMonthStartDay      Int       @default(1) @map("budget_month_start_day") @db.SmallInt
+  dateFormat               String    @default("dd/MM/yyyy") @map("date_format")
+  theme                    Theme     @default(SYSTEM)
+  homePage                 String    @default("BERANDA") @map("home_page")
+  hideBalance              Boolean   @default(false) @map("hide_balance")
+  usageAnalyticsEnabled    Boolean   @default(false) @map("usage_analytics_enabled")
+  personalizationEnabled   Boolean   @default(true) @map("personalization_enabled")
+  aiHomeSuggestionsEnabled Boolean   @default(true) @map("ai_home_suggestions_enabled")
+  weeklyAiSummaryEnabled   Boolean   @default(true) @map("weekly_ai_summary_enabled")
+  paymentRoutinesEnabled   Boolean   @default(true) @map("payment_routines_enabled")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model ReminderPreference {
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @map("user_id") @db.Uuid
+  type          ReminderType
+  enabled       Boolean      @default(true)
+  preferredTime DateTime?    @map("preferred_time") @db.Time(0)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+  @@map("reminder_preferences")
+}
+
+model Device {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  deviceName String    @map("device_name")
+  platform   String    @default("ANDROID")
+  fcmToken   String?   @unique @map("fcm_token")
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("devices")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  deviceId   String?   @map("device_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+model Account {
+  id                  String        @id @default(uuid()) @db.Uuid
+  userId              String        @map("user_id") @db.Uuid
+  name                String
+  institutionCode     String?       @map("institution_code")
+  institutionName     String?       @map("institution_name")
+  institutionLogoKey  String?       @map("institution_logo_key")
+  accountNumber       String?       @map("account_number")
+  holderName          String?       @map("holder_name")
+  type                AccountType
+  color               String
+  icon                String
+  currency            String        @default("IDR") @db.Char(3)
+  initialBalanceMinor BigInt        @map("initial_balance_minor")
+  initialBalanceDate  DateTime      @map("initial_balance_date") @db.Timestamptz(6)
+  currentBalanceMinor BigInt        @map("current_balance_minor")
+  status              AccountStatus @default(ACTIVE)
+  sortOrder           Int           @default(0) @map("sort_order")
+  version             Int           @default(1)
+  archivedAt          DateTime?     @map("archived_at") @db.Timestamptz(6)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions           Transaction[]
+  balanceAudits          AccountBalanceAudit[]
+  historicalBatches      HistoricalImportBatch[]
+  historicalTransactions HistoricalTransaction[]
+  savingsContributions   SavingsContribution[]
+
+  @@index([userId, status, sortOrder])
+  @@map("accounts")
+}
+
+model AccountBalanceAudit {
+  id                          String                    @id @default(uuid()) @db.Uuid
+  accountId                   String                    @map("account_id") @db.Uuid
+  userId                      String                    @map("user_id") @db.Uuid
+  action                      AccountBalanceAuditAction
+  previousInitialBalanceMinor BigInt                    @map("previous_initial_balance_minor")
+  newInitialBalanceMinor      BigInt                    @map("new_initial_balance_minor")
+  previousInitialBalanceDate  DateTime                  @map("previous_initial_balance_date") @db.Timestamptz(6)
+  newInitialBalanceDate       DateTime                  @map("new_initial_balance_date") @db.Timestamptz(6)
+  previousCurrentBalanceMinor BigInt                    @map("previous_current_balance_minor")
+  newCurrentBalanceMinor      BigInt                    @map("new_current_balance_minor")
+  reason                      String?
+  createdAt                   DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@index([userId, createdAt])
+  @@map("account_balance_audits")
+}
+
+model Category {
+  id          String         @id @default(uuid()) @db.Uuid
+  userId      String?        @map("user_id") @db.Uuid
+  name        String
+  type        CategoryType
+  description String?
+  icon        String
+  color       String
+  isCustom    Boolean        @default(false) @map("is_custom")
+  status      CategoryStatus @default(ACTIVE)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user                   User?                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions           Transaction[]
+  historicalTransactions HistoricalTransaction[]
+  budgets                Budget[]
+  paymentRoutines        PaymentRoutine[]
+  feedbackSuggested      CategorizationFeedback[] @relation("FeedbackSuggestedCategory")
+  feedbackConfirmed      CategorizationFeedback[] @relation("FeedbackConfirmedCategory")
+  rules                  CategoryRule[]
+
+  @@index([userId, type, status])
+  @@map("categories")
+}
+
+model Transaction {
+  id                       String                @id @default(uuid()) @db.Uuid
+  userId                   String                @map("user_id") @db.Uuid
+  accountId                String                @map("account_id") @db.Uuid
+  type                     TransactionType
+  amountMinor              BigInt                @map("amount_minor")
+  currency                 String                @default("IDR") @db.Char(3)
+  occurredAt               DateTime              @map("occurred_at") @db.Timestamptz(6)
+  description              String?
+  notes                    String?
+  categoryId               String?               @map("category_id") @db.Uuid
+  status                   TransactionStatus     @default(POSTED)
+  source                   TransactionSource     @default(MANUAL)
+  transferGroupId          String?               @map("transfer_group_id") @db.Uuid
+  sourceIntegrationId      String?               @map("source_integration_id") @db.Uuid
+  sourceReference          String?               @map("source_reference")
+  extractionConfidence     Decimal?              @map("extraction_confidence") @db.Decimal(5, 4)
+  extractionMetadata       Json?                 @map("extraction_metadata")
+  categorizationSource     CategorizationSource? @map("categorization_source")
+  categorizationConfidence Decimal?              @map("categorization_confidence") @db.Decimal(5, 4)
+  uncategorized            Boolean               @default(false)
+  duplicateOfTransactionId String?               @map("duplicate_of_transaction_id") @db.Uuid
+  clientMutationId         String?               @map("client_mutation_id") @db.Uuid
+  postedAt                 DateTime?             @map("posted_at") @db.Timestamptz(6)
+  voidedAt                 DateTime?             @map("voided_at") @db.Timestamptz(6)
+  createdAt                DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account           Account                  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  category          Category?                @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceIntegration IntegrationSource?       @relation(fields: [sourceIntegrationId], references: [id], onDelete: SetNull)
+  duplicateOf       Transaction?             @relation("TransactionDuplicate", fields: [duplicateOfTransactionId], references: [id], onDelete: SetNull)
+  duplicates        Transaction[]            @relation("TransactionDuplicate")
+  auditLogs         TransactionAuditLog[]
+  ingestionEvents   IngestionEvent[]
+  attachments       ReceiptAttachment[]
+  chatMessages      ChatMessage[]
+  feedback          CategorizationFeedback[]
+  paymentRoutines   PaymentRoutine[]
+
+  @@unique([userId, clientMutationId])
+  @@unique([userId, transferGroupId, type])
+  @@index([userId, occurredAt])
+  @@index([userId, accountId, status, occurredAt])
+  @@index([userId, categoryId, status, occurredAt])
+  @@index([userId, status])
+  @@index([userId, status, uncategorized])
+  @@map("transactions")
+}
+
+model TransactionAuditLog {
+  id            String                 @id @default(uuid()) @db.Uuid
+  transactionId String                 @map("transaction_id") @db.Uuid
+  userId        String                 @map("user_id") @db.Uuid
+  action        TransactionAuditAction
+  beforeJson    Json?                  @map("before_json")
+  afterJson     Json?                  @map("after_json")
+  createdAt     DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId, createdAt])
+  @@index([userId, createdAt])
+  @@map("transaction_audit_logs")
+}
+
+model IngestionEvent {
+  id                  String          @id @default(uuid()) @db.Uuid
+  userId              String          @map("user_id") @db.Uuid
+  source              IngestionSource
+  sourceKey           String          @map("source_key")
+  dedupeHash          String          @map("dedupe_hash")
+  parserVersion       String          @map("parser_version")
+  rawPayloadEncrypted Bytes?          @map("raw_payload_encrypted")
+  parsedJson          Json?           @map("parsed_json")
+  processingStatus    IngestionStatus @map("processing_status")
+  transactionId       String?         @map("transaction_id") @db.Uuid
+  errorCode           String?         @map("error_code")
+  processedAt         DateTime?       @map("processed_at") @db.Timestamptz(6)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, source, sourceKey])
+  @@unique([userId, source, dedupeHash])
+  @@index([userId, transactionId])
+  @@index([userId, dedupeHash])
+  @@map("ingestion_events")
+}
+
+model ReceiptAttachment {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  transactionId String?   @map("transaction_id") @db.Uuid
+  storageKey    String    @unique @map("storage_key")
+  mimeType      String    @map("mime_type")
+  fileSizeBytes Int       @map("file_size_bytes")
+  ocrStatus     OcrStatus @default(NOT_STARTED) @map("ocr_status")
+  ocrText       String?   @map("ocr_text")
+  ocrResult     Json?     @map("ocr_result")
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, transactionId])
+  @@map("receipt_attachments")
+}
+
+model HistoricalImportBatch {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @map("user_id") @db.Uuid
+  fileName        String            @map("file_name")
+  fileType        String            @map("file_type")
+  storageKey      String?           @map("storage_key")
+  rangeOption     ImportRangeOption @default(CUSTOM) @map("range_option")
+  status          ImportStatus      @default(UPLOADED)
+  accountId       String?           @map("account_id") @db.Uuid
+  rowCountTotal   Int?              @map("row_count_total")
+  rowCountValid   Int?              @map("row_count_valid")
+  rowCountInvalid Int?              @map("row_count_invalid")
+  columnMapping   Json?             @map("column_mapping")
+  errorReport     Json?             @map("error_report")
+  completedAt     DateTime?         @map("completed_at") @db.Timestamptz(6)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account        Account?                @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  historicalRows HistoricalTransaction[]
+
+  @@index([userId, status])
+  @@map("historical_import_batches")
+}
+
+model HistoricalTransaction {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  userId             String                    @map("user_id") @db.Uuid
+  importBatchId      String                    @map("import_batch_id") @db.Uuid
+  accountId          String?                   @map("account_id") @db.Uuid
+  amountMinor        BigInt                    @map("amount_minor")
+  currency           String                    @default("IDR") @db.Char(3)
+  type               HistoricalTransactionType
+  occurredAt         DateTime                  @map("occurred_at") @db.Timestamptz(6)
+  description        String?
+  merchantNormalized String?                   @map("merchant_normalized")
+  categoryId         String?                   @map("category_id") @db.Uuid
+  rawRow             Json?                     @map("raw_row")
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  importBatch HistoricalImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  account     Account?              @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  category    Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, occurredAt])
+  @@index([userId, categoryId])
+  @@map("historical_transactions")
+}
+
+model Budget {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  categoryId  String       @map("category_id") @db.Uuid
+  amountMinor BigInt       @map("amount_minor")
+  currency    String       @default("IDR") @db.Char(3)
+  periodType  BudgetPeriod @map("period_type")
+  startDate   DateTime     @map("start_date") @db.Date
+  endDate     DateTime?    @map("end_date") @db.Date
+  status      BudgetStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status, periodType, categoryId])
+  @@map("budgets")
+}
+
+model SavingsGoal {
+  id                String            @id @default(uuid()) @db.Uuid
+  userId            String            @map("user_id") @db.Uuid
+  name              String
+  targetAmountMinor BigInt            @map("target_amount_minor")
+  currency          String            @default("IDR") @db.Char(3)
+  targetDate        DateTime?         @map("target_date") @db.Date
+  icon              String
+  status            SavingsGoalStatus @default(ACTIVE)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions SavingsContribution[]
+
+  @@index([userId, status])
+  @@map("savings_goals")
+}
+
+model SavingsContribution {
+  id              String                    @id @default(uuid()) @db.Uuid
+  savingsGoalId   String                    @map("savings_goal_id") @db.Uuid
+  userId          String                    @map("user_id") @db.Uuid
+  amountMinor     BigInt                    @map("amount_minor")
+  contributedAt   DateTime                  @map("contributed_at") @db.Date
+  sourceAccountId String?                   @map("source_account_id") @db.Uuid
+  note            String?
+  status          SavingsContributionStatus @default(CONFIRMED)
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  savingsGoal   SavingsGoal @relation(fields: [savingsGoalId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceAccount Account?    @relation(fields: [sourceAccountId], references: [id], onDelete: SetNull)
+
+  @@index([userId, savingsGoalId, contributedAt])
+  @@index([userId, sourceAccountId])
+  @@map("savings_contributions")
+}
+
+model PaymentRoutine {
+  id                  String               @id @default(uuid()) @db.Uuid
+  userId              String               @map("user_id") @db.Uuid
+  name                String
+  amountMinor         BigInt               @map("amount_minor")
+  currency            String               @default("IDR") @db.Char(3)
+  periodType          PaymentPeriod        @map("period_type")
+  startDate           DateTime             @map("start_date") @db.Date
+  nextDueDate         DateTime             @map("next_due_date") @db.Date
+  categoryId          String?              @map("category_id") @db.Uuid
+  reminder7dEnabled   Boolean              @default(true) @map("reminder_7d_enabled")
+  reminder1dEnabled   Boolean              @default(true) @map("reminder_1d_enabled")
+  autoDetected        Boolean              @default(false) @map("auto_detected")
+  sourceTransactionId String?              @map("source_transaction_id") @db.Uuid
+  status              PaymentRoutineStatus @default(ACTIVE)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category          Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceTransaction Transaction? @relation(fields: [sourceTransactionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, nextDueDate])
+  @@index([userId, categoryId])
+  @@map("payment_routines")
+}
+
+model InvestmentInstrument {
+  id         String           @id @default(uuid()) @db.Uuid
+  symbol     String           @unique
+  name       String
+  assetType  AssetType        @map("asset_type")
+  exchange   String?
+  currency   String           @default("IDR") @db.Char(3)
+  unitLabel  String?          @map("unit_label")
+  isTradable Boolean          @default(true) @map("is_tradable")
+  status     InstrumentStatus @default(ACTIVE)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  quote        MarketQuote?
+  priceHistory MarketPriceHistory[]
+  transactions InvestmentTransaction[]
+
+  @@index([assetType, status])
+  @@map("investment_instruments")
+}
+
+model MarketQuote {
+  instrumentId  String          @id @map("instrument_id") @db.Uuid
+  price         Decimal         @db.Decimal(24, 8)
+  previousClose Decimal?        @map("previous_close") @db.Decimal(24, 8)
+  changePercent Decimal?        @map("change_percent") @db.Decimal(12, 6)
+  quotedAt      DateTime        @map("quoted_at") @db.Timestamptz(6)
+  source        String
+  freshness     MarketFreshness @default(STALE)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  instrument InvestmentInstrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+
+  @@map("market_quotes")
+}
+
+model MarketPriceHistory {
+  id           String         @id @default(uuid()) @db.Uuid
+  instrumentId String         @map("instrument_id") @db.Uuid
+  price        Decimal        @db.Decimal(24, 8)
+  quotedAt     DateTime       @map("quoted_at") @db.Timestamptz(6)
+  interval     MarketInterval
+  source       String
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  instrument InvestmentInstrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+
+  @@unique([instrumentId, interval, quotedAt])
+  @@index([instrumentId, interval, quotedAt])
+  @@map("market_price_history")
+}
+
+model InvestmentTransaction {
+  id               String                      @id @default(uuid()) @db.Uuid
+  userId           String                      @map("user_id") @db.Uuid
+  instrumentId     String                      @map("instrument_id") @db.Uuid
+  side             InvestmentSide
+  amountMinor      BigInt                      @map("amount_minor")
+  quantity         Decimal                     @db.Decimal(24, 8)
+  unitPrice        Decimal                     @map("unit_price") @db.Decimal(24, 8)
+  occurredAt       DateTime                    @map("occurred_at") @db.Timestamptz(6)
+  note             String?
+  status           InvestmentTransactionStatus @default(POSTED)
+  clientMutationId String?                     @map("client_mutation_id") @db.Uuid
+  createdAt        DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instrument InvestmentInstrument @relation(fields: [instrumentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, clientMutationId])
+  @@index([userId, instrumentId, occurredAt])
+  @@index([userId, occurredAt])
+  @@map("investment_transactions")
+}
+
+model ChatMessage {
+  id                  String      @id @default(uuid()) @db.Uuid
+  userId              String      @map("user_id") @db.Uuid
+  sessionId           String      @map("session_id") @db.Uuid
+  role                ChatRole
+  inputMode           InputMode   @default(TEXT) @map("input_mode")
+  content             String
+  intent              String?
+  draftJson           Json?       @map("draft_json")
+  draftStatus         DraftStatus @default(NONE) @map("draft_status")
+  linkedTransactionId String?     @map("linked_transaction_id") @db.Uuid
+  confirmedAt         DateTime?   @map("confirmed_at") @db.Timestamptz(6)
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  linkedTransaction Transaction? @relation(fields: [linkedTransactionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, sessionId, createdAt])
+  @@index([userId, linkedTransactionId])
+  @@map("chat_messages")
+}
+
+model CategorizationFeedback {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  transactionId       String   @map("transaction_id") @db.Uuid
+  suggestedCategoryId String?  @map("suggested_category_id") @db.Uuid
+  confirmedCategoryId String   @map("confirmed_category_id") @db.Uuid
+  merchantKey         String   @map("merchant_key")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction       Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  suggestedCategory Category?   @relation("FeedbackSuggestedCategory", fields: [suggestedCategoryId], references: [id], onDelete: SetNull)
+  confirmedCategory Category    @relation("FeedbackConfirmedCategory", fields: [confirmedCategoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, merchantKey])
+  @@map("categorization_feedback")
+}
+
+model CategoryRule {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  merchantKey     String    @map("merchant_key")
+  categoryId      String    @map("category_id") @db.Uuid
+  confidence      Decimal   @db.Decimal(5, 4)
+  hitCount        Int       @default(1) @map("hit_count")
+  lastConfirmedAt DateTime? @map("last_confirmed_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, merchantKey, categoryId])
+  @@index([userId, merchantKey])
+  @@map("category_rules")
+}
+
+model IntegrationSource {
+  id                    String              @id @default(uuid()) @db.Uuid
+  userId                String              @map("user_id") @db.Uuid
+  provider              IntegrationProvider
+  integrationType       IntegrationType     @map("integration_type")
+  externalAccountRef    String?             @map("external_account_ref")
+  encryptedRefreshToken Bytes               @map("encrypted_refresh_token")
+  encryptedAccessToken  Bytes?              @map("encrypted_access_token")
+  tokenExpiresAt        DateTime?           @map("token_expires_at") @db.Timestamptz(6)
+  scopes                String[]
+  status                IntegrationStatus   @default(CONNECTED)
+  lastSyncAt            DateTime?           @map("last_sync_at") @db.Timestamptz(6)
+  lastHistoryId         String?             @map("last_history_id")
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, provider, externalAccountRef])
+  @@index([userId, provider])
+  @@map("integration_sources")
+}
+
+model OAuthState {
+  id                    String              @id @default(uuid()) @db.Uuid
+  userId                String              @map("user_id") @db.Uuid
+  provider              IntegrationProvider
+  stateHash             String              @unique @map("state_hash")
+  encryptedCodeVerifier Bytes?              @map("encrypted_code_verifier")
+  redirectUri           String              @map("redirect_uri")
+  expiresAt             DateTime            @map("expires_at") @db.Timestamptz(6)
+  consumedAt            DateTime?           @map("consumed_at") @db.Timestamptz(6)
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, provider])
+  @@map("oauth_states")
+}
+
+model AiInsight {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  type        AiInsightType
+  title       String
+  body        String
+  dataJson    Json?         @map("data_json")
+  provider    String?
+  model       String?
+  generatedAt DateTime      @default(now()) @map("generated_at") @db.Timestamptz(6)
+  expiresAt   DateTime?     @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, generatedAt])
+  @@map("ai_insights")
+}
+
+model ReminderDelivery {
+  id           String                 @id @default(uuid()) @db.Uuid
+  userId       String                 @map("user_id") @db.Uuid
+  reminderType String                 @map("reminder_type")
+  periodKey    String                 @map("period_key")
+  status       ReminderDeliveryStatus @default(SCHEDULED)
+  scheduledFor DateTime               @map("scheduled_for") @db.Timestamptz(6)
+  sentAt       DateTime?              @map("sent_at") @db.Timestamptz(6)
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reminderType, periodKey])
+  @@map("reminder_deliveries")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  title     String
+  body      String
+  dataJson  Json?            @map("data_json")
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model ExportJob {
+  id          String       @id @default(uuid()) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  source      ExportSource
+  format      ExportFormat @default(CSV)
+  filtersJson Json?        @map("filters_json")
+  status      ExportStatus @default(QUEUED)
+  storageKey  String?      @map("storage_key")
+  rowCount    Int?         @map("row_count")
+  errorCode   String?      @map("error_code")
+  expiresAt   DateTime?    @map("expires_at") @db.Timestamptz(6)
+  completedAt DateTime?    @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("export_jobs")
+}
+
+model IdempotencyKey {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  key          String
+  method       String
+  path         String
+  requestHash  String   @map("request_hash")
+  statusCode   Int?     @map("status_code")
+  responseJson Json?    @map("response_json")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
