@@ -56,6 +56,7 @@ data class GmailDisconnectResult(
 class BackendCaptureApi(
     baseUrl: String,
     private val accessTokenProvider: AccessTokenProvider,
+    private val refreshSession: (() -> Boolean)? = null,
 ) {
     private val baseUrl = baseUrl.trim().trimEnd('/')
 
@@ -111,6 +112,18 @@ class BackendCaptureApi(
     }
 
     private fun request(method: String, path: String, body: JSONObject? = null): JSONObject {
+        return try {
+            requestOnce(method, path, body)
+        } catch (error: CaptureApiException) {
+            if (error.statusCode == HttpURLConnection.HTTP_UNAUTHORIZED && refreshSession?.invoke() == true) {
+                requestOnce(method, path, body)
+            } else {
+                throw error
+            }
+        }
+    }
+
+    private fun requestOnce(method: String, path: String, body: JSONObject? = null): JSONObject {
         val token = accessTokenProvider.accessToken()
             ?: throw CaptureApiException(
                 HttpURLConnection.HTTP_UNAUTHORIZED,

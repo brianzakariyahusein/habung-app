@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   CategorizationSource,
+  CategoryType,
   IngestionStatus,
   Prisma,
   Transaction,
@@ -108,6 +109,7 @@ export class TransactionsService {
                 occurredAt: candidate.occurredAt,
                 description: candidate.description,
                 status: candidate.status,
+                source: candidate.source,
               })),
             },
           );
@@ -365,13 +367,25 @@ export class TransactionsService {
       this.assertCurrency(newAccount.currency, dto.currency ?? existing.currency);
 
       const categoryChanged = dto.categoryId !== undefined && dto.categoryId !== existing.categoryId;
+      const typeChanged = newType !== existing.type;
       let categorization: CategorizationResult | null = null;
+      let assignCategory = false;
       if (categoryChanged) {
         categorization = await this.resolveCategorization(tx, userId, {
           type: newType,
           description: dto.description ?? existing.description ?? undefined,
           categoryId: dto.categoryId,
         });
+        assignCategory = true;
+      } else if (typeChanged) {
+        // A category from the previous type may not match the new type; validate an
+        // explicit categoryId or re-run categorization (income falls back to Lainnya).
+        categorization = await this.resolveCategorization(tx, userId, {
+          type: newType,
+          description: dto.description ?? existing.description ?? undefined,
+          categoryId: dto.categoryId,
+        });
+        assignCategory = true;
       } else if (existing.categoryId) {
         categorization = {
           categoryId: existing.categoryId,
@@ -385,6 +399,7 @@ export class TransactionsService {
           description: dto.description ?? existing.description ?? undefined,
           categoryId: undefined,
         });
+        assignCategory = true;
       }
 
       const updated = await tx.transaction.update({
@@ -398,17 +413,9 @@ export class TransactionsService {
           ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
           ...(dto.description !== undefined ? { description: dto.description } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-          ...(categoryChanged && categorization
+          ...(assignCategory && categorization
             ? {
-                categorizationSource: categorization.source ?? undefined,
-                categorizationConfidence:
-                  categorization.confidence === null ? null : new Prisma.Decimal(categorization.confidence),
-                uncategorized: categorization.uncategorized,
-              }
-            : {}),
-          ...(categorization && !existing.categoryId && dto.categoryId === undefined
-            ? {
-                categoryId: categorization.categoryId,
+                ...(dto.categoryId === undefined ? { categoryId: categorization.categoryId } : {}),
                 categorizationSource: categorization.source ?? undefined,
                 categorizationConfidence:
                   categorization.confidence === null ? null : new Prisma.Decimal(categorization.confidence),
@@ -523,7 +530,7 @@ export class TransactionsService {
           description: dto.description ?? existing.description ?? undefined,
           categoryId: dto.categoryId,
         });
-      } else if (existing.categoryId) {
+      } else if (existing.categoryId && newType === existing.type) {
         categorization = {
           categoryId: existing.categoryId,
           source: existing.categorizationSource,
@@ -758,7 +765,11 @@ export class TransactionsService {
     input: { type: TransactionType; description?: string | null; categoryId?: string | null },
   ): Promise<CategorizationResult> {
     if (input.categoryId) {
-      await this.categories.assertUsable(tx, userId, input.categoryId);
+      const category = await this.categories.assertUsable(tx, userId, input.categoryId);
+      const expectedType = input.type === TransactionType.INCOME ? CategoryType.INCOME : CategoryType.EXPENSE;
+      if (category.type !== expectedType) {
+        throw Errors.validation('Category type does not match transaction type');
+      }
       return {
         categoryId: input.categoryId,
         source: CategorizationSource.USER_CORRECTED,

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        style="@style/Habung.Screen"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <TextView
+            style="@style/Habung.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Habung Test Console" />
+
+        <TextView
+            android:id="@+id/auth_backend_label"
+            style="@style/Habung.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Backend: -" />
+
+        <TextView style="@style/Habung.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Nama lengkap" />
+        <EditText android:id="@+id/auth_full_name" style="@style/Habung.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Nama lengkap" android:text="Test User" />
+
+        <TextView style="@style/Habung.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Email" />
+        <EditText android:id="@+id/auth_email" style="@style/Habung.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Email" android:inputType="textEmailAddress" />
+
+        <TextView style="@style/Habung.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Nomor telepon" />
+        <EditText android:id="@+id/auth_phone" style="@style/Habung.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="08..." android:inputType="phone" />
+
+        <TextView style="@style/Habung.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Password (min 8 karakter)" />
+        <EditText android:id="@+id/auth_password" style="@style/Habung.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Password" android:inputType="textPassword" android:text="Habung!12345" />
+
+        <TextView style="@style/Habung.Label" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Nama perangkat" />
+        <EditText android:id="@+id/auth_device_name" style="@style/Habung.Input" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Nama perangkat" android:text="Habung Test Device" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_sm"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/auth_register"
+                style="@style/Habung.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Daftar" />
+
+            <Button
+                android:id="@+id/auth_login"
+                style="@style/Habung.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="@dimen/space_sm"
+                android:text="Masuk" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/auth_output"
+            style="@style/Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md" />
+    </LinearLayout>
+</ScrollView>

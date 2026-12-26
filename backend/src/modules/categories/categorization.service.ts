@@ -131,6 +131,28 @@ export class CategorizationService {
       }
     }
 
+    // Every income transaction should still carry a category even when no
+    // keyword matches; fall back to the system "Lainnya" income category.
+    if (categoryType === CategoryType.INCOME) {
+      const fallback = await db.category.findFirst({
+        where: {
+          userId: null,
+          name: 'Lainnya',
+          type: CategoryType.INCOME,
+          status: CategoryStatus.ACTIVE,
+        },
+        select: { id: true },
+      });
+      if (fallback) {
+        return {
+          categoryId: fallback.id,
+          source: CategorizationSource.SYSTEM_DEFAULT,
+          confidence: 0.5,
+          uncategorized: false,
+        };
+      }
+    }
+
     return { categoryId: null, source: null, confidence: null, uncategorized: true };
   }
 }

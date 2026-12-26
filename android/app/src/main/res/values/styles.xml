@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Habung" parent="" />
+
+    <style name="Habung.Screen">
+        <item name="android:padding">@dimen/space_md</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="Habung.Title">
+        <item name="android:textSize">@dimen/text_title</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/habung_text</item>
+        <item name="android:paddingTop">@dimen/space_sm</item>
+        <item name="android:paddingBottom">@dimen/space_sm</item>
+    </style>
+
+    <style name="Habung.Heading">
+        <item name="android:textSize">@dimen/text_heading</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/habung_primary_dark</item>
+        <item name="android:paddingTop">@dimen/space_md</item>
+        <item name="android:paddingBottom">@dimen/space_xs</item>
+    </style>
+
+    <style name="Habung.Label">
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:textColor">@color/habung_text_muted</item>
+        <item name="android:paddingTop">@dimen/space_xs</item>
+        <item name="android:paddingBottom">@dimen/space_xs</item>
+    </style>
+
+    <style name="Habung.Input">
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:textColor">@color/habung_text</item>
+        <item name="android:minHeight">@dimen/button_min_height</item>
+        <item name="android:paddingLeft">@dimen/space_sm</item>
+        <item name="android:paddingRight">@dimen/space_sm</item>
+    </style>
+
+    <style name="Habung.Button" parent="@android:style/Widget.Material.Button">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">@dimen/text_button</item>
+        <item name="android:minHeight">@dimen/button_min_height</item>
+        <item name="android:backgroundTint">@color/habung_primary</item>
+        <item name="android:textColor">@color/habung_surface</item>
+        <item name="android:paddingLeft">@dimen/space_sm</item>
+        <item name="android:paddingRight">@dimen/space_sm</item>
+    </style>
+
+    <style name="Habung.NavButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">@dimen/text_small</item>
+        <item name="android:minHeight">@dimen/button_min_height</item>
+        <item name="android:textColor">@color/habung_primary</item>
+        <item name="android:paddingLeft">@dimen/space_xs</item>
+        <item name="android:paddingRight">@dimen/space_xs</item>
+    </style>
+
+    <style name="Habung.ChatFab" parent="@android:style/Widget.Material.Button">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">@dimen/text_button</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">40dp</item>
+        <item name="android:backgroundTint">@color/habung_accent</item>
+        <item name="android:textColor">@color/habung_primary_dark</item>
+        <item name="android:paddingLeft">@dimen/space_md</item>
+        <item name="android:paddingRight">@dimen/space_md</item>
+    </style>
+
+    <style name="Habung.Output">
+        <item name="android:textSize">@dimen/text_small</item>
+        <item name="android:textColor">@color/habung_text</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:padding">@dimen/space_sm</item>
+        <item name="android:textIsSelectable">true</item>
+        <item name="android:minHeight">160dp</item>
+    </style>
+
+    <style name="Habung.Card">
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:padding">@dimen/space_md</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="Habung.CheckBox">
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:textColor">@color/habung_text</item>
+    </style>
+</resources>

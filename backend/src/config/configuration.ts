@@ -34,7 +34,11 @@ export default () => ({
     duplicateExactThreshold: Number.parseFloat(process.env.INGEST_DUPLICATE_EXACT_THRESHOLD ?? '0.9'),
     duplicateReviewThreshold: Number.parseFloat(process.env.INGEST_DUPLICATE_REVIEW_THRESHOLD ?? '0.7'),
     crossSourceWindowHours: Number.parseFloat(process.env.INGEST_CROSS_SOURCE_WINDOW_HOURS ?? '24'),
+    strongIdentityWindowMinutes: Number.parseFloat(process.env.INGEST_STRONG_IDENTITY_WINDOW_MINUTES ?? '30'),
     sameSourceWindowMinutes: 10,
+  },
+  gmail: {
+    syncIntervalSeconds: Number.parseInt(process.env.GMAIL_SYNC_INTERVAL_SECONDS ?? '60', 10),
   },
   categorization: {
     confidenceThreshold: Number.parseFloat(process.env.CATEGORIZATION_CONFIDENCE_THRESHOLD ?? '0.8'),

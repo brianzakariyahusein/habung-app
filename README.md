@@ -1,15 +1,15 @@
 # Habung — Backend, Infrastructure, and API Contracts
 
-Habung is a personal finance manager for Android. This repository currently contains the
-documentation, the NestJS backend, local Docker infrastructure, the OpenAPI/Postman contracts, and
-the non-UI Android capture area. The Android UI is intentionally deferred; `android/` holds only the
-notification capture and backend Gmail trigger components migrated from `testing/harness-extract`.
+Habung is a personal finance manager for Android. This repository contains the documentation, the
+NestJS backend, local Docker infrastructure, the OpenAPI/Postman contracts, and the `android/`
+workspace with the notification capture components plus a barebones test-console app for manual
+end-to-end testing. A production-grade Android UI is still deferred.
 
 ## Repository map
 
 ```text
 habung-app/
-├── android/            # Non-UI capture components (listener, outbox, WorkManager, Gmail trigger)
+├── android/            # Capture components + barebones test console UI (no production UI yet)
 ├── backend/            # NestJS API, Prisma schema/migrations, ingestion parser, tests
 ├── contracts/          # OpenAPI 3.1 contract + Postman collection/environment + testing guide
 ├── docs/               # PRD, SRS, TDD, UI reference material
@@ -38,6 +38,10 @@ All modules are wired in `backend/src/app.module.ts` and covered by `contracts/o
 
 Money is stored as `BIGINT` minor units (for example Rp45.000 = `45000`) with a 3-letter currency.
 Responses use camelCase JSON. Errors use `{ "error": { "code", "message", "details?" } }`.
+Income and expense categories are validated against the transaction type; every `INCOME`
+transaction receives an income category (auto-categorized by keyword such as `Gaji`, `Freelance`,
+`Investasi`, or falls back to the system `Lainnya` income category), so income is never left
+uncategorized.
 
 ## Prerequisites
 
@@ -121,11 +125,12 @@ npx newman run contracts/postman/habung-api.postman_collection.json \
   -e contracts/postman/habung-local.postman_environment.json
 ```
 
-The collection contains 144 requests across 15 folders covering health, auth, categories, accounts,
-transactions/transfers, ingestion/dedupe, budgets, savings, payment routines, investments, chat and
+The collection contains 147 requests across 15 folders covering health, auth, categories, accounts,
+transactions/transfers, ingestion/dedupe (including email merging into an earlier manual
+transaction), budgets, savings, payment routines, investments, chat and
 guardrails, dashboard/insights/notifications, attachments/imports/exports, integrations/sync, and
 session cleanup. It creates a unique user per iteration and deletes it at the end. Run Newman from
-the repository root so multipart fixture paths resolve.
+the repository root so multipart fixture paths resolve. Expected result: 294 assertions, 0 failures.
 
 ## 5. Run backend locally without Docker shell
 
@@ -136,17 +141,25 @@ cd backend
 npm run start:dev
 ```
 
-Unit tests (Vitest) and build:
+Unit tests (Vitest), build, and optional PostgreSQL/Prisma integration tests:
 
 ```bash
 cd backend
 npm test
 npx tsc --noEmit --incremental false -p tsconfig.build.json
 npm run build
+
+# Integration tests against the running PostgreSQL (from host, use localhost):
+DATABASE_URL="postgresql://habung:<password>@localhost:5432/habung?schema=public" npm run test:db
 ```
 
 The unit test suite covers the parser/ingestion decision thresholds, dedupe scoring, ledger
-invariants, date utilities, receipt parsing, CSV parsing, and guardrails.
+invariants, date utilities, receipt parsing, CSV parsing, categorization, and guardrails. The
+database integration suite (`src/prisma/schema.integration.spec.ts` and
+`src/prisma/migration-replay.spec.ts`) verifies the migration SQL on a fresh shadow database and
+PostgreSQL constraints: positive-amount checks, unique `clientMutationId`, transfer-group
+uniqueness, unique ingestion source events, unique idempotency keys/reminder periods, investment
+mutation uniqueness, and cascade deletes. It is skipped automatically when `DATABASE_URL` is unset.
 
 ## 6. API contracts
 
@@ -161,29 +174,66 @@ Mutating financial requests accept `Idempotency-Key`. Authenticated endpoints re
 accounts, categories, budgets, savings goals/contributions, payment routines, and investment
 transactions.
 
-## 7. Android capture area
+## 7. Android capture area and test console
 
-`android/` is a non-UI Gradle project (`id.habung.app`, package `id.habung.app.capture`) containing:
+`android/` is a Gradle project (`id.habung.app`) containing:
 
-- `HabungNotificationListenerService` with a server-synced package allowlist (fails closed until
-  `GET /v1/notification-sources` is synced)
-- `NotificationPayloadMapper` and a bounded app-private outbox for candidate notification payloads
-- WorkManager workers for notification flush (`POST /v1/ingestions/notification`), allowlist sync,
-  and Gmail sync trigger (`POST /v1/integrations/gmail/sync`)
+- `id.habung.app.capture.*`: `HabungNotificationListenerService` with a server-synced package
+  allowlist (fails closed until `GET /v1/notification-sources` is synced), `NotificationPayloadMapper`,
+  a bounded app-private outbox, WorkManager workers for notification flush
+  (`POST /v1/ingestions/notification`), allowlist sync, and backend Gmail sync trigger
+  (`POST /v1/integrations/gmail/sync`). `HabungApplication` initializes the capture runtime at app
+  process start so queued notifications flush and Gmail sync triggers run without opening the UI;
+  capture API calls refresh an expired access token automatically.
 - Backend-only Gmail connect flow (`POST /v1/integrations/gmail/connect` returns an authorization
-  URL; tokens stay encrypted on the server; no Google OAuth SDK or token on the device)
+  URL; tokens stay encrypted on the server; no Google OAuth SDK or token on the device). The backend
+  worker also runs a Gmail catch-up sync every `GMAIL_SYNC_INTERVAL_SECONDS` (default 60s) for
+  connected integrations, while the device triggers an immediate sync when Gmail posts a
+  notification.
+- XML layouts and resources separated under `res/layout` (`activity_main`, `fragment_*`,
+  `view_top_bar`, `view_bottom_nav`, `dialog_form`, `view_form_*`), `res/values` (`colors`,
+  `dimens`, `strings`, `styles`, `themes`), and `res/drawable`; reusable UI components live in
+  `ui/components` and each page has its own Fragment + layout under `ui/pages/<feature>`.
+- `MainActivity` is a thin host (top bar, bottom navigation, Chat AI FAB, fragment container).
+  It provides a simple test console: register/login, Beranda dashboard/insights/notifications,
+  Aktivitas transaction list/void/export, `+` Uang Masuk/Uang Keluar/Transfer Uang with category
+  selection, Kelola accounts/categories/budgets/savings/payment routines/investments, Chat AI draft
+  confirm/discard, and Profile with Gmail connect/sync/disconnect, notification allowlist sync,
+  ingestion test, sync pull, and raw request dialog. Session tokens are encrypted with an Android
+  Keystore AES-GCM key.
 
-See `android/README.md` for wiring (`CaptureRuntime.initialize`), privacy boundaries, and build
-steps (`cd android && ./gradlew :app:assembleDebug`). UI, Room cache, OCR, speech, reminders, and
-FCM are deferred to the Android UI phase.
+### Accessing the backend from a phone on mobile data
+
+Notifications and Gmail capture need an internet-reachable backend when the phone is not on the
+same Wi-Fi as the laptop. Options:
+
+- **HTTPS tunnel for local dev (recommended for Gmail OAuth):** e.g. `cloudflared tunnel --url
+  http://localhost:3000` or ngrok. Set `GMAIL_REDIRECT_URI=https://<tunnel-host>/v1/integrations/gmail/callback`
+  in `.env` and restart `backend`. In the app tap `URL` and enter `https://<tunnel-host>/v1`.
+- **Internet hosting:** deploy the Compose stack (backend + worker + PostgreSQL + Redis + S3) to a
+  VPS or container host with HTTPS (managed PostgreSQL/Redis/S3 recommended). Vercel alone is not
+  suitable: the backend is a long-running NestJS API plus a worker process, needs persistent
+  PostgreSQL/Redis/S3 and background jobs, and Gmail OAuth needs a stable callback URL. Set
+  `API_BASE_URL`/`GMAIL_REDIRECT_URI` and enter the public HTTPS URL in the app.
+- **LAN fallback:** same Wi-Fi + `http://<laptop-ip>:3000/v1` (not usable on mobile data unless
+  the laptop is exposed through a tunnel).
+
+Android `usesCleartextTraffic` is true only in debug builds for local HTTP; a tunnel or hosted
+backend should use HTTPS. See `android/README.md` for the UI structure, wiring, privacy boundaries,
+and build/install steps (`cd android && ./gradlew :app:assembleDebug`). Production Compose UI,
+Room cache, OCR, speech, reminders, and FCM remain deferred to the Android product phase.
 
 ## 8. Harness integration notes
 
 The `testing/harness-extract` branch is already in the repository history (ancestor of `HEAD`).
-Its parser/ingestion logic was ported to `backend/src/modules/ingestion/parser/` with backend tests,
-and its notification capture component was moved to `android/` as the non-UI capture area. Device-side
-Gmail OAuth/token storage from the spike was deliberately not retained: Gmail authorization, token
-encryption, and sync live on the backend. The harness commit history remains visible in git.
+Its parser/ingestion logic (`src/extract.ts`, `src/ingest.ts`) was ported to
+`backend/src/modules/ingestion/parser/` and all 16 fixture tests were ported to Vitest
+(`ingest.spec.ts`, plus `dedupe.spec.ts`). Its `NotificationListener.kt` became the capture
+components in `android/app/src/main/java/id/habung/app/capture/`. Device-side `GmailSync.kt`
+(OAuth token in SharedPreferences + direct Gmail API calls) and the `Extract.kt` Kotlin parser were
+not retained: Gmail authorization, token encryption, and sync live on the backend, and parsing is
+centralized in the backend parser. The harness test UI (`MainActivity.kt`) was replaced by the
+simple test console UI in `android/`. The harness commit history remains visible in git.
 
 ## 9. Troubleshooting
 

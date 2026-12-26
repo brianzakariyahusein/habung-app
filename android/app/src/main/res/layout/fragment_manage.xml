@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        style="@style/Habung.Screen"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <TextView style="@style/Habung.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kelola" />
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Akun &amp; e-wallet" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/manage_load_accounts" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Akun" />
+            <Button android:id="@+id/manage_add_account" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Tambah Akun" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kategori" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/manage_load_categories" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Kategori" />
+            <Button android:id="@+id/manage_add_category" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Tambah Kategori" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Anggaran" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/manage_load_budgets" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Anggaran" />
+            <Button android:id="@+id/manage_budget_status" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Status Anggaran" />
+            <Button android:id="@+id/manage_add_budget" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Tambah Anggaran" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tabungan" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/manage_load_savings" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Tabungan" />
+            <Button android:id="@+id/manage_add_savings_goal" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Tambah Target" />
+            <Button android:id="@+id/manage_add_contribution" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Setor Tabungan" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pembayaran Rutin" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/manage_routine_summary" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Ringkasan Rutin" />
+            <Button android:id="@+id/manage_add_routine" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Tambah Rutin" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Investasi" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/manage_portfolio" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Portofolio" />
+            <Button android:id="@+id/manage_instruments" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Katalog" />
+            <Button android:id="@+id/manage_add_investment" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Catat Investasi" />
+        </LinearLayout>
+
+        <Button android:id="@+id/manage_raw_request" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_md" android:text="Request Manual" />
+
+        <TextView
+            android:id="@+id/manage_output"
+            style="@style/Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md" />
+    </LinearLayout>
+</ScrollView>

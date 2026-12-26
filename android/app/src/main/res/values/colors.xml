@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="habung_primary">#005541</color>
+    <color name="habung_primary_dark">#003D2E</color>
+    <color name="habung_accent">#D9F7A0</color>
+    <color name="habung_bg">#F7F9F2</color>
+    <color name="habung_surface">#FFFFFF</color>
+    <color name="habung_text">#132C24</color>
+    <color name="habung_text_muted">#53675D</color>
+    <color name="habung_border">#E0E0E0</color>
+    <color name="habung_danger">#B3261E</color>
+</resources>

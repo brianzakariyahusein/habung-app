@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        style="@style/Habung.Screen"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <TextView style="@style/Habung.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Aktivitas" />
+
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/activity_load_transactions" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Transaksi" />
+            <Button android:id="@+id/activity_void_transaction" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Void Transaksi" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_md">
+            <Button android:id="@+id/activity_load_historical" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Historis" />
+            <Button android:id="@+id/activity_create_export" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Export CSV" />
+            <Button android:id="@+id/activity_export_url" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Export URL" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/activity_output"
+            style="@style/Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md" />
+    </LinearLayout>
+</ScrollView>

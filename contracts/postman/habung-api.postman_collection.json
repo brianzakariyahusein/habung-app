@@ -1959,6 +1959,92 @@
           }
         },
         {
+          "name": "Create manual income without category uses income fallback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('income without category returns 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('income always receives an income category', function () {",
+                  "  pm.expect(body.type).to.eql('INCOME');",
+                  "  pm.expect(body.categoryId).to.be.a('string');",
+                  "  pm.expect(body.uncategorized).to.eql(false);",
+                  "  pm.expect(body.category).to.be.an('object');",
+                  "  pm.expect(body.category.type).to.eql('INCOME');",
+                  "  pm.expect(body.category.name).to.eql('Lainnya');",
+                  "  pm.expect(body.categorizationSource).to.eql('SYSTEM_DEFAULT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{accountId2}}\",\n  \"type\": \"INCOME\",\n  \"amountMinor\": 55000,\n  \"occurredAt\": \"{{txTime}}\",\n  \"description\": \"Terima uang dari teman {{runSuffix}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Negative: income uses expense category",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('category type mismatch returns 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('validation error is returned', function () {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": \"{{accountId2}}\",\n  \"type\": \"INCOME\",\n  \"amountMinor\": 56000,\n  \"occurredAt\": \"{{txTime}}\",\n  \"categoryId\": \"{{foodCategoryId}}\",\n  \"description\": \"Kategori tidak cocok {{runSuffix}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Negative: confirm a posted transaction",
           "event": [
             {
@@ -2626,6 +2712,52 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"sender\": \"news@bca.co.id\",\n  \"subject\": \"Info Produk\",\n  \"body\": \"Kenali fitur baru BCA kami.\",\n  \"receivedAt\": \"{{ingestTime}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Email merges into earlier manual transaction (cross-source dedupe)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('manual-first email merge returns 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('email merges into the earlier manual transaction instead of duplicating', function () {",
+                  "  pm.expect(body.status).to.eql('MERGED');",
+                  "  pm.expect(body.eventStatus).to.eql('MERGED');",
+                  "  pm.expect(body.merged).to.eql(true);",
+                  "  pm.expect(body.transaction.id).to.eql(pm.collectionVariables.get('manualTransactionId'));",
+                  "  pm.expect(body.transaction.source).to.eql('MANUAL');",
+                  "  pm.expect(body.transaction.description).to.include('Makan siang diperbarui');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ingestions/email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ingestions",
+                "email"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender\": \"noreply@bca.co.id\",\n  \"subject\": \"Bukti Transaksi\",\n  \"body\": \"Pembayaran Rp45.000 di WARUNG PADANG berhasil.\",\n  \"receivedAt\": \"{{ingestTime}}\",\n  \"messageId\": \"postman-manual-merge-{{runSuffix}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

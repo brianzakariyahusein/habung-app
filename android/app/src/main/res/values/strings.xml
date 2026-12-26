@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Habung Test</string>
+    <string name="change_url">URL</string>
+    <string name="tab_home">Beranda</string>
+    <string name="tab_activity">Aktivitas</string>
+    <string name="tab_add">+</string>
+    <string name="tab_manage">Kelola</string>
+    <string name="tab_profile">Profil</string>
+    <string name="chat_ai">Chat AI</string>
+</resources>

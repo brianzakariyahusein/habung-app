@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        style="@style/Habung.Screen"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <TextView style="@style/Habung.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Beranda" />
+
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/home_load_dashboard" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Dashboard" />
+            <Button android:id="@+id/home_load_insights" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Insights" />
+            <Button android:id="@+id/home_refresh_insights" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Refresh Insights" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_md">
+            <Button android:id="@+id/home_load_notifications" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Notifikasi" />
+            <Button android:id="@+id/home_unread_count" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Unread Count" />
+            <Button android:id="@+id/home_read_all" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Read All" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/home_output"
+            style="@style/Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md" />
+    </LinearLayout>
+</ScrollView>

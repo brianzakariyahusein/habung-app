@@ -293,13 +293,14 @@ export class ChatService {
       const account = await tx.account.findFirst({ where: { id: accountId, userId } });
       if (!account) throw Errors.notFound('Account not found');
 
+      const typeChanged = dto.type !== undefined && dto.type !== draft.type;
       const created = await this.transactions.createInTransaction(tx, userId, {
         accountId: account.id,
         type,
         amountMinor,
         currency: account.currency,
         occurredAt,
-        categoryId: dto.categoryId ?? draft.categoryId ?? undefined,
+        categoryId: dto.categoryId ?? (typeChanged ? undefined : draft.categoryId ?? undefined),
         description: dto.description ?? draft.description,
         notes: dto.notes,
         status: TransactionStatus.POSTED,

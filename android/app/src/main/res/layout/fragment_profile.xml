@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        style="@style/Habung.Screen"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <TextView style="@style/Habung.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Profil &amp; Integrasi" />
+
+        <TextView
+            android:id="@+id/profile_session_label"
+            style="@style/Habung.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Sesi: -" />
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Akun &amp; preferensi" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/profile_load_me" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Profil" />
+            <Button android:id="@+id/profile_load_preferences" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Preferensi" />
+            <Button android:id="@+id/profile_load_reminders" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Reminder" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Notifikasi" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/profile_load_notifications" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Muat Notifikasi" />
+            <Button android:id="@+id/profile_read_all" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Tandai Semua Dibaca" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Capture &amp; Gmail (server-side OAuth)" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/profile_notification_access" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Akses Notifikasi Android" />
+            <Button android:id="@+id/profile_sync_allowlist" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Sync Sumber Notifikasi (allowlist)" />
+            <Button android:id="@+id/profile_test_ingestion" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Kirim Notifikasi Uji" />
+            <Button android:id="@+id/profile_gmail_connect" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Hubungkan Gmail" />
+            <Button android:id="@+id/profile_gmail_sync" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Sync Gmail" />
+            <Button android:id="@+id/profile_gmail_disconnect" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Putuskan Gmail" />
+            <Button android:id="@+id/profile_integrations" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Daftar Integrasi" />
+        </LinearLayout>
+
+        <TextView style="@style/Habung.Heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sync &amp; debug" />
+        <LinearLayout style="@style/Habung.Card" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <Button android:id="@+id/profile_sync_pull" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Sync Pull" />
+            <Button android:id="@+id/profile_raw_request" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Request Manual" />
+            <Button android:id="@+id/profile_logout" style="@style/Habung.Button" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_xs" android:text="Logout" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/profile_output"
+            style="@style/Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md" />
+    </LinearLayout>
+</ScrollView>

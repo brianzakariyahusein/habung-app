@@ -6,7 +6,7 @@ collection that exercises the full local flow.
 | File | Purpose |
 |---|---|
 | `openapi.yaml` | OpenAPI 3.1.0 contract (all `/v1` routes, schemas, error envelope) |
-| `postman/habung-api.postman_collection.json` | End-to-end collection, 144 requests in 15 folders |
+| `postman/habung-api.postman_collection.json` | End-to-end collection, 147 requests in 15 folders |
 | `postman/habung-local.postman_environment.json` | Local environment with `baseUrl = http://localhost:3000/v1` |
 | `postman/fixtures/sample-import.csv` | Small historical CSV fixture for `POST /v1/imports` |
 | `postman/fixtures/receipt-sample.png` | 1x1 PNG fixture for multipart `POST /v1/attachments` |
@@ -79,7 +79,7 @@ npx newman run contracts/postman/habung-api.postman_collection.json \
   --reporters cli
 ```
 
-Expected result against the local Compose stack: 144 requests, 288 assertions, 0 failures. Re-running
+Expected result against the local Compose stack: 147 requests, 294 assertions, 0 failures. Re-running
 or using `--iteration-count 2` creates a fresh user per iteration and should also finish with 0
 failures.
 
@@ -115,8 +115,8 @@ Folders run in order and share variables captured from earlier responses.
 | `01 Auth & Profile` | 15 | Register, login, refresh rotation, profile/preferences, reminders, devices, negative auth cases |
 | `02 Categories` | 4 | System categories, custom category create/update, duplicate-name 409 |
 | `03 Accounts` | 9 | E-wallet, bank, and cash accounts; masked list vs full detail; optimistic `version`; balance audit; stale-version 409 |
-| `04 Transactions & Transfers` | 16 | Manual expense, idempotent replay, duplicate candidate 422 and confirm, update/category correction, void, income, transfer pair, same-account 400, archive/restore |
-| `05 Ingestion & Dedupe` | 10 | GoPay notification auto-post, replay `DUPLICATE`, matching email `MERGED`, sources, unmerge to `PENDING_REVIEW`, confirm split, withdrawal review, rejected package/sender/non-financial email |
+| `04 Transactions & Transfers` | 18 | Manual expense, idempotent replay, duplicate candidate 422 and confirm, update/category correction, void, income with explicit category and income fallback to `Lainnya`, category type mismatch 400, transfer pair, same-account 400, archive/restore |
+| `05 Ingestion & Dedupe` | 11 | GoPay notification auto-post, replay `DUPLICATE`, matching email `MERGED`, sources, unmerge to `PENDING_REVIEW`, confirm split, withdrawal review, rejected package/sender/non-financial email, email merging into an earlier manual transaction |
 | `06 Budgets` | 7 | Create/list/status/update/archive budget and non-applied recommendations |
 | `07 Savings Goals` | 11 | Goal CRUD, contribution, source account balance unchanged, progress estimate, void contribution |
 | `08 Payment Routines` | 9 | Preferences, routine CRUD, summary estimate, suggestions, archive |
@@ -143,8 +143,14 @@ Folders run in order and share variables captured from earlier responses.
   `/v1/historical-transactions` with `isHistorical: true` and never affect operational totals.
 - **Ingestion dedupe:** the GoPay notification is auto-posted (`POSTED`); replaying the same
   `notificationKeyHash` returns `DUPLICATE` with the same canonical transaction; a matching email
-  returns `MERGED` on the same canonical transaction. `POST .../unmerge` creates a new
-  `PENDING_REVIEW` transaction for the split email source.
+  returns `MERGED` on the same canonical transaction. An email arriving after a same-account
+  manual transaction with the same amount/type within the strong-identity window (default 30
+  minutes) merges into the manual transaction as `MERGED` instead of duplicating. `POST .../unmerge`
+  creates a new `PENDING_REVIEW` transaction for the split email source.
+- **Income categories:** `POST /v1/transactions` with `type = INCOME` always ends up with an income
+  category. If no `categoryId` is sent, categorization matches income keywords (`Gaji`, `Freelance`,
+  `Investasi`) and otherwise falls back to the system `Lainnya` income category. Supplying an
+  expense category for an income transaction returns 400 `VALIDATION_ERROR`.
 - **Stale account version:** `PATCH /v1/accounts/{id}` with an outdated `version` returns 409
   `CONFLICT` and `details.current` contains the current account snapshot. The same rule applies to
   `ACCOUNT` update mutations through `POST /v1/sync/push`, which returns a 200 envelope with the
@@ -165,6 +171,9 @@ Folders run in order and share variables captured from earlier responses.
 - When a controller response shape changes, update `openapi.yaml` and the generator/collection
   assertions together. The collection is regenerated from a local script that is not committed;
   edit the JSON directly only for small fixes.
+- PostgreSQL/Prisma integration checks live in `backend/src/prisma/*.spec.ts` and run via
+  `cd backend && DATABASE_URL=<local-url> npm run test:db` (skipped when `DATABASE_URL` is unset).
+  They verify migration SQL replay on a fresh shadow database and the key PostgreSQL constraints.
 
 ## Manual smoke tests with curl
 
@@ -207,5 +216,5 @@ curl -s -X POST http://localhost:3000/v1/ingestions/notification \
 
 - Root setup and local stack: `README.md`
 - Infrastructure notes: `infrastructure/README.md`
-- Android capture area (no UI): `android/README.md`
+- Android capture + test console: `android/README.md`
 - Product, requirements, and design details: `docs/`
