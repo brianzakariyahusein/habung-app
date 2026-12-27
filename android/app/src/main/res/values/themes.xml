@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Habung" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">@color/habung_primary</item>
-        <item name="android:colorPrimaryDark">@color/habung_primary_dark</item>
-        <item name="android:colorAccent">@color/habung_primary</item>
-        <item name="android:windowBackground">@color/habung_bg</item>
-        <item name="android:textColorPrimary">@color/habung_text</item>
-        <item name="android:textColorHint">@color/habung_text_muted</item>
+    <style name="Theme.Habung" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/habung_primary</item>
+        <item name="colorPrimaryDark">@color/habung_primary_dark</item>
+        <item name="colorAccent">@color/habung_accent</item>
+        <item name="android:windowBackground">@color/habung_background</item>
+        <item name="android:textColorPrimary">@color/habung_text_primary</item>
+        <item name="android:textColorSecondary">@color/habung_text_secondary</item>
         <item name="android:statusBarColor">@color/habung_primary_dark</item>
         <item name="android:navigationBarColor">@color/habung_surface</item>
     </style>

@@ -89,7 +89,9 @@ docker compose run --rm backend npm run seed
 docker compose up -d backend worker
 ```
 
-`backend` runs `prisma migrate deploy` then `node dist/main.js`; `worker` runs `node dist/worker.js`.
+`backend` runs `prisma migrate deploy` then `node dist/main.js`; `worker` runs `node dist/worker.js`
+and periodically syncs every connected Gmail integration (`GMAIL_SYNC_INTERVAL_SECONDS`, default 60,
+minimum 15) so bank/e-wallet emails are ingested even when the phone is offline.
 The seed creates system categories, the institution catalog, market instruments/quotes/daily history
 (including informational index `IHSG`), and reminder defaults.
 
@@ -125,12 +127,11 @@ npx newman run contracts/postman/habung-api.postman_collection.json \
   -e contracts/postman/habung-local.postman_environment.json
 ```
 
-The collection contains 147 requests across 15 folders covering health, auth, categories, accounts,
-transactions/transfers, ingestion/dedupe (including email merging into an earlier manual
-transaction), budgets, savings, payment routines, investments, chat and
+The collection contains 146 requests across 15 folders covering health, auth, categories, accounts,
+transactions/transfers, ingestion/dedupe, budgets, savings, payment routines, investments, chat and
 guardrails, dashboard/insights/notifications, attachments/imports/exports, integrations/sync, and
 session cleanup. It creates a unique user per iteration and deletes it at the end. Run Newman from
-the repository root so multipart fixture paths resolve. Expected result: 294 assertions, 0 failures.
+the repository root so multipart fixture paths resolve. Expected result: 292 assertions, 0 failures.
 
 ## 5. Run backend locally without Docker shell
 
@@ -180,48 +181,31 @@ transactions.
 
 - `id.habung.app.capture.*`: `HabungNotificationListenerService` with a server-synced package
   allowlist (fails closed until `GET /v1/notification-sources` is synced), `NotificationPayloadMapper`,
-  a bounded app-private outbox, WorkManager workers for notification flush
-  (`POST /v1/ingestions/notification`), allowlist sync, and backend Gmail sync trigger
-  (`POST /v1/integrations/gmail/sync`). `HabungApplication` initializes the capture runtime at app
-  process start so queued notifications flush and Gmail sync triggers run without opening the UI;
-  capture API calls refresh an expired access token automatically.
-- Backend-only Gmail connect flow (`POST /v1/integrations/gmail/connect` returns an authorization
-  URL; tokens stay encrypted on the server; no Google OAuth SDK or token on the device). The backend
-  worker also runs a Gmail catch-up sync every `GMAIL_SYNC_INTERVAL_SECONDS` (default 60s) for
-  connected integrations, while the device triggers an immediate sync when Gmail posts a
-  notification.
-- XML layouts and resources separated under `res/layout` (`activity_main`, `fragment_*`,
-  `view_top_bar`, `view_bottom_nav`, `dialog_form`, `view_form_*`), `res/values` (`colors`,
-  `dimens`, `strings`, `styles`, `themes`), and `res/drawable`; reusable UI components live in
-  `ui/components` and each page has its own Fragment + layout under `ui/pages/<feature>`.
-- `MainActivity` is a thin host (top bar, bottom navigation, Chat AI FAB, fragment container).
-  It provides a simple test console: register/login, Beranda dashboard/insights/notifications,
-  Aktivitas transaction list/void/export, `+` Uang Masuk/Uang Keluar/Transfer Uang with category
-  selection, Kelola accounts/categories/budgets/savings/payment routines/investments, Chat AI draft
-  confirm/discard, and Profile with Gmail connect/sync/disconnect, notification allowlist sync,
-  ingestion test, sync pull, and raw request dialog. Session tokens are encrypted with an Android
-  Keystore AES-GCM key.
+  a bounded app-private outbox, and realtime capture: each candidate triggers an immediate background
+  flush (`POST /v1/ingestions/notification`) with WorkManager retry/backoff when offline. Gmail
+  notifications trigger an immediate backend sync (`POST /v1/integrations/gmail/sync`, throttled);
+  `HabungApplication` initializes `CaptureRuntime` at process start and both clients refresh expired
+  access tokens through `SessionTokenRefresher`, so capture works without the UI open.
+- Backend-only Gmail flow: connect (`POST /v1/integrations/gmail/connect` returns an authorization
+  URL; tokens stay encrypted on the server; no Google OAuth SDK or token on the device) and periodic
+  worker sync (`GMAIL_SYNC_INTERVAL_SECONDS`) that ingests new emails even when the phone is off.
+  Manual and automatic records share backend dedupe (`MERGED`/`PENDING_REVIEW`), preventing double
+  transactions.
+- `MainActivity` as the main hub (shell + fragment switching) and a structured test-console UI:
+  reusable components (`TopBarView`, `BottomNavView`, `FormDialog`), pages as Fragments under
+  `ui/pages/*`, actions under `ui/actions/*`, XML layouts in `res/layout/`, and style tokens in
+  `res/values/` (no CSS; native Android Views + ViewBinding). Screens cover register/login, Beranda,
+  Aktivitas, `+` Uang Masuk/Uang Keluar/Transfer, Kelola, Chat AI drafts, and Profile with capture/
+  Gmail/sync/debug actions. Session tokens are encrypted with an Android Keystore AES-GCM key; this
+  UI is a test harness and structure reference, not the final product UI.
+- Physical-device capture on mobile data needs a publicly reachable backend: expose local Docker
+  through an HTTPS tunnel (Cloudflare Tunnel/ngrok) or deploy to a VPS, then set the app URL to
+  `https://<host>/v1`; `GMAIL_REDIRECT_URI` must point to the same public host. `10.0.2.2`, LAN IP,
+  and `adb reverse` are development-only options.
 
-### Accessing the backend from a phone on mobile data
-
-Notifications and Gmail capture need an internet-reachable backend when the phone is not on the
-same Wi-Fi as the laptop. Options:
-
-- **HTTPS tunnel for local dev (recommended for Gmail OAuth):** e.g. `cloudflared tunnel --url
-  http://localhost:3000` or ngrok. Set `GMAIL_REDIRECT_URI=https://<tunnel-host>/v1/integrations/gmail/callback`
-  in `.env` and restart `backend`. In the app tap `URL` and enter `https://<tunnel-host>/v1`.
-- **Internet hosting:** deploy the Compose stack (backend + worker + PostgreSQL + Redis + S3) to a
-  VPS or container host with HTTPS (managed PostgreSQL/Redis/S3 recommended). Vercel alone is not
-  suitable: the backend is a long-running NestJS API plus a worker process, needs persistent
-  PostgreSQL/Redis/S3 and background jobs, and Gmail OAuth needs a stable callback URL. Set
-  `API_BASE_URL`/`GMAIL_REDIRECT_URI` and enter the public HTTPS URL in the app.
-- **LAN fallback:** same Wi-Fi + `http://<laptop-ip>:3000/v1` (not usable on mobile data unless
-  the laptop is exposed through a tunnel).
-
-Android `usesCleartextTraffic` is true only in debug builds for local HTTP; a tunnel or hosted
-backend should use HTTPS. See `android/README.md` for the UI structure, wiring, privacy boundaries,
-and build/install steps (`cd android && ./gradlew :app:assembleDebug`). Production Compose UI,
-Room cache, OCR, speech, reminders, and FCM remain deferred to the Android product phase.
+See `android/README.md` for the folder map, realtime capture flow, privacy boundaries, frontend
+extension guide, and build/install steps (`cd android && ./gradlew :app:assembleDebug`). Production
+UI design, Room cache, OCR, speech, reminders, and FCM remain deferred to the Android product phase.
 
 ## 8. Harness integration notes
 

@@ -49,7 +49,10 @@ data class ApiResult(val status: Int, val body: String) {
  * Minimal HTTP client for the test app. It auto-refreshes an expired access token
  * once and always returns status + raw body so the UI can show real backend errors.
  */
-class ApiClient(private val session: SessionStore) {
+class ApiClient(
+    private val session: SessionStore,
+    private val tokenRefresher: SessionTokenRefresher = SessionTokenRefresher(session),
+) {
     fun request(
         method: String,
         path: String,
@@ -59,34 +62,10 @@ class ApiClient(private val session: SessionStore) {
         query: Map<String, String> = emptyMap(),
     ): ApiResult {
         val first = execute(method, path, body, auth, idempotencyKey, query)
-        if (first.status == HttpURLConnection.HTTP_UNAUTHORIZED && auth && refreshSession()) {
+        if (first.status == HttpURLConnection.HTTP_UNAUTHORIZED && auth && tokenRefresher.refresh()) {
             return execute(method, path, body, auth, idempotencyKey, query)
         }
         return first
-    }
-
-    @Synchronized
-    fun refreshSession(): Boolean {
-        val refreshToken = session.refreshToken() ?: return false
-        val result = execute(
-            "POST",
-            "/auth/refresh",
-            JSONObject().put("refreshToken", refreshToken),
-            auth = false,
-        )
-        if (!result.ok) return false
-        return try {
-            val json = result.jsonObject()
-            session.saveAuth(
-                json.getString("accessToken"),
-                json.getString("refreshToken"),
-                session.userId() ?: "",
-                session.userEmail(),
-            )
-            true
-        } catch (_: Exception) {
-            false
-        }
     }
 
     private fun execute(

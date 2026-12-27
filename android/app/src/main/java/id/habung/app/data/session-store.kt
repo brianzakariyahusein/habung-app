@@ -4,10 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -54,46 +50,6 @@ class SessionStore(context: Context) {
             .remove(KEY_USER_ID)
             .remove(KEY_EMAIL)
             .apply()
-    }
-
-    /**
-     * Rotates the session tokens using the opaque refresh token. Used by capture
-     * workers when they run outside the UI process/while the access token is old.
-     */
-    @Synchronized
-    fun refreshAccessToken(): Boolean {
-        val currentRefresh = refreshToken() ?: return false
-        return try {
-            val connection = (URL("${baseUrl.trimEnd('/')}/auth/refresh").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 20_000
-                useCaches = false
-                doOutput = true
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-            try {
-                val body = JSONObject().put("refreshToken", currentRefresh)
-                connection.outputStream.use { stream ->
-                    stream.write(body.toString().toByteArray(StandardCharsets.UTF_8))
-                }
-                val status = connection.responseCode
-                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
-                if (status !in 200..299) return false
-                val json = JSONObject(raw)
-                val newAccess = json.optString("accessToken")
-                val newRefresh = json.optString("refreshToken")
-                if (newAccess.isBlank() || newRefresh.isBlank()) return false
-                saveAuth(newAccess, newRefresh, userId() ?: "", userEmail())
-                true
-            } finally {
-                connection.disconnect()
-            }
-        } catch (_: Exception) {
-            false
-        }
     }
 
     private fun secretKey(): SecretKey {

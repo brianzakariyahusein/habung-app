@@ -2719,52 +2719,6 @@
               }
             }
           }
-        },
-        {
-          "name": "Email merges into earlier manual transaction (cross-source dedupe)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('manual-first email merge returns 200', function () { pm.response.to.have.status(200); });",
-                  "const body = pm.response.json();",
-                  "pm.test('email merges into the earlier manual transaction instead of duplicating', function () {",
-                  "  pm.expect(body.status).to.eql('MERGED');",
-                  "  pm.expect(body.eventStatus).to.eql('MERGED');",
-                  "  pm.expect(body.merged).to.eql(true);",
-                  "  pm.expect(body.transaction.id).to.eql(pm.collectionVariables.get('manualTransactionId'));",
-                  "  pm.expect(body.transaction.source).to.eql('MANUAL');",
-                  "  pm.expect(body.transaction.description).to.include('Makan siang diperbarui');",
-                  "});"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/ingestions/email",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "ingestions",
-                "email"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"sender\": \"noreply@bca.co.id\",\n  \"subject\": \"Bukti Transaksi\",\n  \"body\": \"Pembayaran Rp45.000 di WARUNG PADANG berhasil.\",\n  \"receivedAt\": \"{{ingestTime}}\",\n  \"messageId\": \"postman-manual-merge-{{runSuffix}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
         }
       ]
     },

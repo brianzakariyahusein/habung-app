@@ -6,9 +6,9 @@ import android.service.notification.StatusBarNotification
 /**
  * Capture-only notification listener (TDD 8.3/8.8). It filters by the
  * server-synced package allowlist, drops group summaries/ongoing notifications,
- * enqueues only candidate payloads to the app-private outbox, and schedules a
- * WorkManager flush with network constraints. It never calls the network itself
- * and never stores OAuth/Gmail tokens.
+ * enqueues only candidate payloads to the app-private outbox, and triggers a
+ * best-effort immediate flush plus a WorkManager retry with network constraints.
+ * It never stores OAuth/Gmail tokens.
  */
 class HabungNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -22,6 +22,7 @@ class HabungNotificationListenerService : NotificationListenerService() {
         val outbox = FileNotificationOutbox(appContext)
         if (outbox.enqueue(candidate)) {
             NotificationFlushScheduler.enqueue(appContext)
+            NotificationFlushScheduler.flushImmediate(appContext)
         }
     }
 }

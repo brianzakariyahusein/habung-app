@@ -48,15 +48,23 @@ data class GmailDisconnectResult(
     val tokensDeleted: Boolean,
 )
 
+private data class CaptureHttpResponse(
+    val status: Int,
+    val json: JSONObject?,
+    val errorCode: String,
+    val message: String,
+)
+
 /**
  * Minimal blocking client for the capture-related backend endpoints.
  * Gmail OAuth, tokens, and Gmail API calls live on the backend (TDD 6.4.2/8.8);
- * this client only exchanges backend session access tokens.
+ * this client only exchanges backend session access tokens and refreshes an
+ * expired access token once through the shared SessionTokenRefresher.
  */
 class BackendCaptureApi(
     baseUrl: String,
     private val accessTokenProvider: AccessTokenProvider,
-    private val refreshSession: (() -> Boolean)? = null,
+    private val tokenRefresher: (() -> Boolean)? = null,
 ) {
     private val baseUrl = baseUrl.trim().trimEnd('/')
 
@@ -112,24 +120,42 @@ class BackendCaptureApi(
     }
 
     private fun request(method: String, path: String, body: JSONObject? = null): JSONObject {
-        return try {
-            requestOnce(method, path, body)
-        } catch (error: CaptureApiException) {
-            if (error.statusCode == HttpURLConnection.HTTP_UNAUTHORIZED && refreshSession?.invoke() == true) {
-                requestOnce(method, path, body)
-            } else {
-                throw error
+        var refreshed = false
+        while (true) {
+            var token = accessTokenProvider.accessToken()
+            if (token.isNullOrBlank() && !refreshed && tokenRefresher?.invoke() == true) {
+                refreshed = true
+                token = accessTokenProvider.accessToken()
             }
+            if (token.isNullOrBlank()) {
+                throw CaptureApiException(
+                    HttpURLConnection.HTTP_UNAUTHORIZED,
+                    "UNAUTHORIZED",
+                    "No active session",
+                )
+            }
+            val response = executeRequest(method, path, body, token)
+            if (response.status in 200..299) {
+                return response.json ?: throw CaptureApiException(
+                    response.status,
+                    "INVALID_RESPONSE",
+                    "Capture API returned an empty response",
+                )
+            }
+            if (response.status == HttpURLConnection.HTTP_UNAUTHORIZED && !refreshed && tokenRefresher?.invoke() == true) {
+                refreshed = true
+                continue
+            }
+            throw CaptureApiException(response.status, response.errorCode, response.message)
         }
     }
 
-    private fun requestOnce(method: String, path: String, body: JSONObject? = null): JSONObject {
-        val token = accessTokenProvider.accessToken()
-            ?: throw CaptureApiException(
-                HttpURLConnection.HTTP_UNAUTHORIZED,
-                "UNAUTHORIZED",
-                "No active session",
-            )
+    private fun executeRequest(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        token: String,
+    ): CaptureHttpResponse {
         val connection = (URL("$baseUrl$path").openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_TIMEOUT_MS
@@ -150,19 +176,13 @@ class BackendCaptureApi(
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
             val json = parseObject(raw)
-            if (status !in 200..299) {
-                val error = json?.optJSONObject("error")
-                throw CaptureApiException(
-                    statusCode = status,
-                    errorCode = error?.optString("code")?.takeIf { it.isNotBlank() } ?: "HTTP_$status",
-                    message = error?.optString("message")?.takeIf { it.isNotBlank() }
-                        ?: "Capture API request failed",
-                )
-            }
-            return json ?: throw CaptureApiException(
-                status,
-                "INVALID_RESPONSE",
-                "Capture API returned an empty response",
+            val error = json?.optJSONObject("error")
+            return CaptureHttpResponse(
+                status = status,
+                json = json,
+                errorCode = error?.optString("code")?.takeIf { it.isNotBlank() } ?: "HTTP_$status",
+                message = error?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: "Capture API request failed",
             )
         } finally {
             connection.disconnect()

@@ -1,38 +1,29 @@
 package id.habung.app.ui.pages.manage
 
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import id.habung.app.MainActivity
 import id.habung.app.R
+import id.habung.app.data.ApiClient
 import id.habung.app.databinding.FragmentManageBinding
 import id.habung.app.ui.common.Ui
 import org.json.JSONArray
 
-/** Kelola page inflated from res/layout/fragment_manage.xml. */
-class ManageFragment : Fragment() {
-    private var binding: FragmentManageBinding? = null
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
-        val view = inflater.inflate(R.layout.fragment_manage, container, false)
-        binding = FragmentManageBinding.bind(view)
-        return view
-    }
+/** Kelola test page. Layout: res/layout/fragment_manage.xml. */
+class ManageFragment : Fragment(R.layout.fragment_manage) {
+    private var _binding: FragmentManageBinding? = null
+    private val binding get() = _binding!!
+    private val host get() = requireActivity() as MainActivity
+    private val api: ApiClient get() = host.api
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val b = binding ?: return
-        val activity = requireActivity() as MainActivity
-        val api = activity.api
+        _binding = FragmentManageBinding.bind(view)
+        val output = binding.manageOutput
 
-        b.manageLoadAccounts.setOnClickListener {
-            Ui.loadInto(b.manageOutput, api, "GET", "/accounts") { result ->
+        binding.manageLoadAccounts.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/accounts") { result ->
                 val data = result.jsonArray()
                 val builder = StringBuilder("Akun (${data.length()}):\n")
                 for (index in 0 until data.length()) {
@@ -45,10 +36,10 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageAddAccount.setOnClickListener { activity.showCreateAccountDialog() }
+        binding.manageAddAccount.setOnClickListener { host.manageActions.showCreateAccountDialog() }
 
-        b.manageLoadCategories.setOnClickListener {
-            Ui.loadInto(b.manageOutput, api, "GET", "/categories") { result ->
+        binding.manageLoadCategories.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/categories") { result ->
                 val data = result.jsonArray()
                 val builder = StringBuilder("Kategori (${data.length()}):\n")
                 for (index in 0 until data.length()) {
@@ -61,10 +52,10 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageAddCategory.setOnClickListener { activity.showCreateCategoryDialog() }
+        binding.manageAddCategory.setOnClickListener { host.manageActions.showCreateCategoryDialog() }
 
-        b.manageLoadBudgets.setOnClickListener {
-            Ui.loadInto(b.manageOutput, api, "GET", "/budgets") { result ->
+        binding.manageLoadBudgets.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/budgets") { result ->
                 val data = result.jsonArray()
                 val builder = StringBuilder("Anggaran (${data.length()}):\n")
                 for (index in 0 until data.length()) {
@@ -77,9 +68,9 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageBudgetStatus.setOnClickListener {
+        binding.manageBudgetStatus.setOnClickListener {
             Ui.loadInto(
-                b.manageOutput,
+                output,
                 api,
                 "GET",
                 "/budgets/status",
@@ -104,10 +95,10 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageAddBudget.setOnClickListener { activity.showCreateBudgetDialog() }
+        binding.manageAddBudget.setOnClickListener { host.manageActions.showCreateBudgetDialog() }
 
-        b.manageLoadSavings.setOnClickListener {
-            Ui.loadInto(b.manageOutput, api, "GET", "/savings-goals") { result ->
+        binding.manageLoadSavings.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/savings-goals") { result ->
                 val data = result.jsonArray()
                 val builder = StringBuilder("Target tabungan (${data.length()}):\n")
                 for (index in 0 until data.length()) {
@@ -123,11 +114,13 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageAddSavingsGoal.setOnClickListener { activity.showCreateSavingsGoalDialog() }
-        b.manageAddContribution.setOnClickListener { activity.showAddSavingsContributionDialog() }
+        binding.manageAddSavingsGoal.setOnClickListener { host.manageActions.showCreateSavingsGoalDialog() }
+        binding.manageAddSavingsContribution.setOnClickListener {
+            host.manageActions.showAddSavingsContributionDialog()
+        }
 
-        b.manageRoutineSummary.setOnClickListener {
-            Ui.loadInto(b.manageOutput, api, "GET", "/payment-routines/summary") { result ->
+        binding.manageRoutineSummary.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/payment-routines/summary") { result ->
                 val json = result.jsonObject()
                 val bills = json.optJSONArray("nextBills") ?: JSONArray()
                 val builder = StringBuilder(
@@ -142,10 +135,10 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageAddRoutine.setOnClickListener { activity.showCreateRoutineDialog() }
+        binding.manageAddRoutine.setOnClickListener { host.manageActions.showCreateRoutineDialog() }
 
-        b.managePortfolio.setOnClickListener {
-            Ui.loadInto(b.manageOutput, api, "GET", "/investments/portfolio") { result ->
+        binding.managePortfolio.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/investments/portfolio") { result ->
                 val json = result.jsonObject()
                 val holdings = json.optJSONArray("holdings") ?: JSONArray()
                 val builder = StringBuilder(
@@ -161,8 +154,8 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageInstruments.setOnClickListener {
-            Ui.loadInto(b.manageOutput, api, "GET", "/instruments") { result ->
+        binding.manageCatalog.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/instruments") { result ->
                 val data = result.jsonObject().optJSONArray("data") ?: JSONArray()
                 val builder = StringBuilder("Instrumen (${data.length()}):\n")
                 for (index in 0 until data.length()) {
@@ -174,12 +167,14 @@ class ManageFragment : Fragment() {
                 builder.toString()
             }
         }
-        b.manageAddInvestment.setOnClickListener { activity.showInvestmentTransactionDialog() }
-        b.manageRawRequest.setOnClickListener { activity.showRawRequestDialog() }
+        binding.manageRecordInvestment.setOnClickListener {
+            host.manageActions.showInvestmentTransactionDialog()
+        }
+        binding.manageRawRequest.setOnClickListener { host.debugActions.showRawRequestDialog() }
     }
 
     override fun onDestroyView() {
-        binding = null
+        _binding = null
         super.onDestroyView()
     }
 }

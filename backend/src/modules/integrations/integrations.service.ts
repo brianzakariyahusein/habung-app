@@ -1,8 +1,8 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  IngestionSource,
   IntegrationProvider,
-  IntegrationSource,
   IntegrationStatus,
   IntegrationType,
   Prisma,
@@ -11,7 +11,6 @@ import {
 import { Credentials, OAuth2Client } from 'google-auth-library';
 import { createHash, randomBytes } from 'node:crypto';
 import { ApiError, Errors } from '../../common/errors';
-import { DEFAULT_EMAIL_DOMAINS } from '../../common/catalog';
 import { decryptText, encryptBuffer } from '../../common/utils/crypto';
 import { newId } from '../../common/utils/id';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -207,40 +206,6 @@ export class IntegrationsService {
     if (integration.status === IntegrationStatus.DISCONNECTED) {
       throw Errors.conflict('Gmail integration is disconnected', 'INTEGRATION_DISCONNECTED');
     }
-    return this.syncGmailIntegration(integration);
-  }
-
-  /**
-   * Catch-up sync used by the background worker. Immediate sync is still
-   * triggered by the device when Gmail posts a notification.
-   */
-  async syncAllConnectedGmail(): Promise<{ synced: number; failed: number }> {
-    const integrations = await this.prisma.integrationSource.findMany({
-      where: {
-        provider: IntegrationProvider.GMAIL,
-        status: { in: [IntegrationStatus.CONNECTED, IntegrationStatus.ERROR] },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-    let synced = 0;
-    let failed = 0;
-    for (const integration of integrations) {
-      try {
-        await this.syncGmailIntegration(integration);
-        synced += 1;
-      } catch (error) {
-        failed += 1;
-        this.logger.warn(
-          `Gmail catch-up sync failed for integration ${integration.id}: ${
-            error instanceof Error ? error.message : 'unknown'
-          }`,
-        );
-      }
-    }
-    return { synced, failed };
-  }
-
-  private async syncGmailIntegration(integration: IntegrationSource) {
     const refreshToken = decryptText(integration.encryptedRefreshToken, this.encryptionSecret());
     const client = this.oauthClient(this.config.get<string>('google.gmailRedirectUri') ?? '');
     client.setCredentials({ refresh_token: refreshToken });
@@ -262,12 +227,12 @@ export class IntegrationsService {
       );
     }
 
-    const domains = DEFAULT_EMAIL_DOMAINS;
+    const domains = ['bca.co.id', 'gopay.com', 'bankmandiri.co.id', 'bri.co.id', 'bni.co.id', 'dana.id', 'ovo.id'];
     const query = encodeURIComponent(`from:(${domains.join(' OR ')}) newer_than:7d`);
     let messageIds: string[] = [];
     try {
       const listResponse = await fetch(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q=${query}`,
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=20&q=${query}`,
         { headers: { Authorization: `Bearer ${accessToken}` } },
       );
       if (!listResponse.ok) throw new Error(`Gmail list failed with ${listResponse.status}`);
@@ -285,10 +250,21 @@ export class IntegrationsService {
       );
     }
 
+    const alreadyIngestedRows = await this.prisma.ingestionEvent.findMany({
+      where: {
+        userId,
+        source: IngestionSource.EMAIL,
+        sourceKey: { in: messageIds.map((id) => `gmail:${id}`) },
+      },
+      select: { sourceKey: true },
+    });
+    const alreadyIngested = new Set(alreadyIngestedRows.map((event) => event.sourceKey));
+
     let ingested = 0;
     let mergedOrDuplicate = 0;
     let rejected = 0;
     for (const messageId of messageIds) {
+      if (alreadyIngested.has(`gmail:${messageId}`)) continue;
       try {
         const detailResponse = await fetch(
           `https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}?format=full`,
@@ -323,7 +299,7 @@ export class IntegrationsService {
           body = Buffer.from(textPart.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8').slice(0, 20000);
         }
         const result = await this.ingestion.ingestEmail(
-          integration.userId,
+          userId,
           {
             sender: senderEmail,
             subject,
@@ -364,6 +340,34 @@ export class IntegrationsService {
       rejected,
       lastSyncAt: updated.lastSyncAt,
     };
+  }
+
+  /**
+   * Background worker entrypoint: syncs every connected (or temporarily failed)
+   * Gmail integration so new bank/e-wallet emails are ingested even when the
+   * phone never sends a trigger (phone offline, app killed, or notifications off).
+   */
+  async syncAllConnectedGmail() {
+    const integrations = await this.prisma.integrationSource.findMany({
+      where: {
+        provider: IntegrationProvider.GMAIL,
+        status: { in: [IntegrationStatus.CONNECTED, IntegrationStatus.ERROR] },
+      },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    const results: Array<{ userId: string; ok: boolean; ingested?: number; error?: string }> = [];
+    for (const { userId } of integrations) {
+      try {
+        const summary = await this.syncGmail(userId);
+        results.push({ userId, ok: true, ingested: summary.ingested });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'unknown';
+        this.logger.warn(`Scheduled Gmail sync failed for user ${userId}: ${message}`);
+        results.push({ userId, ok: false, error: message });
+      }
+    }
+    return results;
   }
 
   async disconnectGmail(userId: string) {

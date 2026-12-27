@@ -1,37 +1,51 @@
-import { Logger } from '@nestjs/common';
+import { INestApplicationContext, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { IntegrationsService } from './modules/integrations/integrations.service';
 
 /**
- * Worker entrypoint. Besides wiring the application context, it runs a periodic
- * Gmail catch-up sync for connected integrations so emails are ingested even
- * when the phone did not trigger the immediate sync (for example when Gmail
- * notifications are disabled, the device is offline, or the app process was
- * killed). The device still triggers an immediate sync on Gmail notifications.
+ * Worker entrypoint. Runs background jobs such as scheduled Gmail sync so new
+ * bank/e-wallet emails are ingested even when the phone is offline or the app
+ * is not open. BullMQ processors for exports/reminders/market data attach here.
  */
 async function bootstrap() {
   const app = await NestFactory.createApplicationContext(AppModule);
-  const config = app.get(ConfigService);
-  const integrations = app.get(IntegrationsService);
-  const intervalSeconds = Math.max(15, config.get<number>('gmail.syncIntervalSeconds') ?? 60);
+  Logger.log('Habung worker started (Gmail auto-sync enabled)', 'Worker');
+  const gmailTimer = startGmailAutoSync(app);
 
+  const shutdown = async () => {
+    clearInterval(gmailTimer);
+    await app.close();
+    process.exit(0);
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+}
+
+function startGmailAutoSync(app: INestApplicationContext): NodeJS.Timeout {
+  const integrations = app.get(IntegrationsService);
+  const config = app.get(ConfigService);
+  const configured = config.get<number>('gmail.syncIntervalSeconds') ?? 60;
+  const intervalSeconds = Number.isFinite(configured) ? Math.max(15, configured) : 60;
   let running = false;
-  const runCatchUpSync = async () => {
+
+  const run = async () => {
     if (running) return;
     running = true;
     try {
-      const result = await integrations.syncAllConnectedGmail();
-      if (result.synced > 0 || result.failed > 0) {
+      const results = await integrations.syncAllConnectedGmail();
+      if (results.length > 0) {
+        const failed = results.filter((item) => !item.ok).length;
+        const ingested = results.reduce((total, item) => total + (item.ingested ?? 0), 0);
         Logger.log(
-          `Gmail catch-up sync: ${result.synced} ok, ${result.failed} failed`,
+          `Gmail auto-sync: ${results.length} integration(s), ${ingested} new email(s), ${failed} failed`,
           'Worker',
         );
       }
     } catch (error) {
       Logger.warn(
-        `Gmail catch-up sync failed: ${error instanceof Error ? error.message : 'unknown'}`,
+        `Gmail auto-sync tick failed: ${error instanceof Error ? error.message : 'unknown'}`,
         'Worker',
       );
     } finally {
@@ -39,22 +53,8 @@ async function bootstrap() {
     }
   };
 
-  const timer = setInterval(() => {
-    void runCatchUpSync();
-  }, intervalSeconds * 1000);
-  Logger.log(
-    `Habung worker started; Gmail catch-up sync every ${intervalSeconds}s`,
-    'Worker',
-  );
-  void runCatchUpSync();
-
-  const shutdown = async () => {
-    clearInterval(timer);
-    await app.close();
-    process.exit(0);
-  };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+  void run();
+  return setInterval(() => void run(), intervalSeconds * 1000);
 }
 
 void bootstrap();

@@ -283,8 +283,7 @@ export class IngestionService {
 
     const exactThreshold = this.config.get<number>('ingestion.duplicateExactThreshold') ?? 0.9;
     const reviewThreshold = this.config.get<number>('ingestion.duplicateReviewThreshold') ?? 0.7;
-    const isStrong =
-      duplicate && (duplicate.score >= exactThreshold || duplicate.referenceExact || duplicate.identityStrong);
+    const isStrong = duplicate && (duplicate.score >= exactThreshold || duplicate.referenceExact);
     const isAmbiguous = duplicate && !isStrong && duplicate.score >= reviewThreshold;
 
     // Strong match, or any match to an existing pending-review transaction:
@@ -450,7 +449,6 @@ export class IngestionService {
         transaction: Transaction;
         score: number;
         referenceExact: boolean;
-        identityStrong: boolean;
         candidates: Array<{ id: string; score: number; status: string }>;
       }
     | null
@@ -484,36 +482,25 @@ export class IngestionService {
     };
     const scored = rows
       .map((row) => {
-          const result = scoreDuplicate(incoming, {
-            amountMinor: row.amountMinor,
-            type: row.type,
-            occurredAt: row.occurredAt,
-            description: row.description,
-            accountId: row.accountId,
-            institutionCode: row.account.institutionCode,
-            sourceReference: row.sourceReference,
-          }, hours * 60);
-          return result ? { row, ...result } : null;
-        })
+        const result = scoreDuplicate(incoming, {
+          amountMinor: row.amountMinor,
+          type: row.type,
+          occurredAt: row.occurredAt,
+          description: row.description,
+          accountId: row.accountId,
+          institutionCode: row.account.institutionCode,
+          sourceReference: row.sourceReference,
+        }, hours * 60);
+        return result ? { row, ...result } : null;
+      })
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.score - a.score);
     if (scored.length === 0) return null;
     const best = scored[0];
-    const strongIdentityWindowMinutes =
-      this.config.get<number>('ingestion.strongIdentityWindowMinutes') ?? 30;
-    const sameAccountOrInstitution =
-      best.row.accountId === input.account.id ||
-      Boolean(
-        input.account.institutionCode &&
-          best.row.account.institutionCode === input.account.institutionCode,
-      );
-    const identityStrong =
-      sameAccountOrInstitution && best.timeDiffMinutes <= strongIdentityWindowMinutes;
     return {
       transaction: best.row,
       score: best.score,
       referenceExact: best.referenceExact,
-      identityStrong,
       candidates: scored.slice(0, 5).map((item) => ({
         id: item.row.id,
         score: item.score,

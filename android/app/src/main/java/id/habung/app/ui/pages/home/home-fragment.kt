@@ -1,9 +1,7 @@
 package id.habung.app.ui.pages.home
 
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import id.habung.app.MainActivity
 import id.habung.app.R
@@ -14,35 +12,27 @@ import id.habung.app.ui.common.Ui
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Beranda page inflated from res/layout/fragment_home.xml. */
-class HomeFragment : Fragment() {
-    private var binding: FragmentHomeBinding? = null
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
-        val view = inflater.inflate(R.layout.fragment_home, container, false)
-        binding = FragmentHomeBinding.bind(view)
-        return view
-    }
+/** Beranda test page. Layout: res/layout/fragment_home.xml. */
+class HomeFragment : Fragment(R.layout.fragment_home) {
+    private var _binding: FragmentHomeBinding? = null
+    private val binding get() = _binding!!
+    private val host get() = requireActivity() as MainActivity
+    private val api: ApiClient get() = host.api
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val b = binding ?: return
-        val activity = requireActivity() as MainActivity
-        val api = activity.api
+        _binding = FragmentHomeBinding.bind(view)
+        val output = binding.homeOutput
 
-        b.homeLoadDashboard.setOnClickListener {
-            Ui.loadInto(b.homeOutput, api, "GET", "/dashboard/home") { renderDashboard(it) }
+        binding.homeDashboard.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/dashboard/home") { renderDashboard(it) }
         }
-        b.homeLoadInsights.setOnClickListener {
-            Ui.loadInto(b.homeOutput, api, "GET", "/insights") { renderInsights(it) }
+        binding.homeInsights.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/insights") { renderInsights(it) }
         }
-        b.homeRefreshInsights.setOnClickListener {
+        binding.homeRefreshInsights.setOnClickListener {
             Ui.loadInto(
-                b.homeOutput,
+                output,
                 api,
                 "POST",
                 "/insights/refresh",
@@ -50,15 +40,25 @@ class HomeFragment : Fragment() {
                 idempotencyKey = ApiClient.newIdempotencyKey(),
             ) { renderInsights(it) }
         }
-        b.homeLoadNotifications.setOnClickListener {
-            Ui.loadInto(b.homeOutput, api, "GET", "/notifications") { renderNotifications(it) }
+        binding.homeNotifications.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/notifications") { result ->
+                val data = result.jsonObject().optJSONArray("data") ?: JSONArray()
+                val builder = StringBuilder("Notifikasi (${data.length()}):\n")
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    builder.appendLine(
+                        "- [${if (item.optBoolean("read")) "dibaca" else "baru"}] ${item.optString("title")}: ${item.optString("body")}",
+                    )
+                }
+                builder.toString()
+            }
         }
-        b.homeUnreadCount.setOnClickListener {
-            Ui.loadInto(b.homeOutput, api, "GET", "/notifications/unread-count") { it.pretty() }
+        binding.homeUnreadCount.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/notifications/unread-count") { it.pretty() }
         }
-        b.homeReadAll.setOnClickListener {
+        binding.homeReadAll.setOnClickListener {
             Ui.loadInto(
-                b.homeOutput,
+                output,
                 api,
                 "POST",
                 "/notifications/read-all",
@@ -114,21 +114,8 @@ class HomeFragment : Fragment() {
         return builder.toString()
     }
 
-    private fun renderNotifications(result: ApiResult): String {
-        val json = result.jsonObject()
-        val data = json.optJSONArray("data") ?: JSONArray()
-        val builder = StringBuilder("Notifikasi (${data.length()}):\n")
-        for (index in 0 until data.length()) {
-            val item = data.optJSONObject(index) ?: continue
-            builder.appendLine(
-                "- [${if (item.optBoolean("read")) "dibaca" else "baru"}] ${item.optString("title")}: ${item.optString("body")}",
-            )
-        }
-        return builder.toString()
-    }
-
     override fun onDestroyView() {
-        binding = null
+        _binding = null
         super.onDestroyView()
     }
 }

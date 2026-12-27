@@ -1,9 +1,7 @@
 package id.habung.app.ui.pages.profile
 
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import id.habung.app.MainActivity
 import id.habung.app.R
@@ -12,43 +10,33 @@ import id.habung.app.databinding.FragmentProfileBinding
 import id.habung.app.ui.common.Ui
 import org.json.JSONObject
 
-/** Profil & integrasi page inflated from res/layout/fragment_profile.xml. */
-class ProfileFragment : Fragment() {
-    private var binding: FragmentProfileBinding? = null
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?,
-    ): View {
-        val view = inflater.inflate(R.layout.fragment_profile, container, false)
-        binding = FragmentProfileBinding.bind(view)
-        return view
-    }
+/** Profile & capture integration test page. Layout: res/layout/fragment_profile.xml. */
+class ProfileFragment : Fragment(R.layout.fragment_profile) {
+    private var _binding: FragmentProfileBinding? = null
+    private val binding get() = _binding!!
+    private val host get() = requireActivity() as MainActivity
+    private val api: ApiClient get() = host.api
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val b = binding ?: return
-        val activity = requireActivity() as MainActivity
-        val api = activity.api
-        val session = activity.session
+        _binding = FragmentProfileBinding.bind(view)
+        val output = binding.profileOutput
+        binding.profileSummary.text =
+            "Sesi: ${host.session.userEmail() ?: "-"}\nUser id: ${host.session.userId() ?: "-"}\nBackend: ${host.session.baseUrl}"
 
-        b.profileSessionLabel.text =
-            "Sesi: ${session.userEmail() ?: "-"}\nUser id: ${session.userId() ?: "-"}\nBackend: ${session.baseUrl}"
-
-        b.profileLoadMe.setOnClickListener { Ui.loadInto(b.profileOutput, api, "GET", "/users/me") { it.pretty() } }
-        b.profileLoadPreferences.setOnClickListener {
-            Ui.loadInto(b.profileOutput, api, "GET", "/users/me/preferences") { it.pretty() }
+        binding.profileLoad.setOnClickListener { Ui.loadInto(output, api, "GET", "/users/me") { it.pretty() } }
+        binding.profilePreferences.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/users/me/preferences") { it.pretty() }
         }
-        b.profileLoadReminders.setOnClickListener {
-            Ui.loadInto(b.profileOutput, api, "GET", "/reminders/preferences") { it.pretty() }
+        binding.profileReminders.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/reminders/preferences") { it.pretty() }
         }
-        b.profileLoadNotifications.setOnClickListener {
-            Ui.loadInto(b.profileOutput, api, "GET", "/notifications") { it.pretty() }
+        binding.profileNotifications.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/notifications") { it.pretty() }
         }
-        b.profileReadAll.setOnClickListener {
+        binding.profileReadAll.setOnClickListener {
             Ui.loadInto(
-                b.profileOutput,
+                output,
                 api,
                 "POST",
                 "/notifications/read-all",
@@ -57,13 +45,13 @@ class ProfileFragment : Fragment() {
             ) { it.pretty() }
         }
 
-        b.profileNotificationAccess.setOnClickListener { activity.openNotificationAccessSettings() }
-        b.profileSyncAllowlist.setOnClickListener { activity.syncNotificationSources() }
-        b.profileTestIngestion.setOnClickListener { activity.showIngestionTestDialog() }
-        b.profileGmailConnect.setOnClickListener { activity.triggerGmailConnect() }
-        b.profileGmailSync.setOnClickListener {
+        binding.profileNotificationAccess.setOnClickListener { host.captureActions.openNotificationAccessSettings() }
+        binding.profileSyncSources.setOnClickListener { host.captureActions.syncNotificationSources() }
+        binding.profileIngestionTest.setOnClickListener { host.captureActions.showIngestionTestDialog() }
+        binding.profileGmailConnect.setOnClickListener { host.captureActions.triggerGmailConnect() }
+        binding.profileGmailSync.setOnClickListener {
             Ui.loadInto(
-                b.profileOutput,
+                output,
                 api,
                 "POST",
                 "/integrations/gmail/sync",
@@ -71,15 +59,15 @@ class ProfileFragment : Fragment() {
                 idempotencyKey = ApiClient.newIdempotencyKey(),
             ) { it.pretty() }
         }
-        b.profileGmailDisconnect.setOnClickListener {
-            Ui.loadInto(b.profileOutput, api, "DELETE", "/integrations/gmail") { it.pretty() }
+        binding.profileGmailDisconnect.setOnClickListener {
+            Ui.loadInto(output, api, "DELETE", "/integrations/gmail") { it.pretty() }
         }
-        b.profileIntegrations.setOnClickListener {
-            Ui.loadInto(b.profileOutput, api, "GET", "/integrations") { it.pretty() }
+        binding.profileIntegrations.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/integrations") { it.pretty() }
         }
 
-        b.profileSyncPull.setOnClickListener {
-            Ui.loadInto(b.profileOutput, api, "GET", "/sync/pull") { result ->
+        binding.profileSyncPull.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/sync/pull") { result ->
                 val json = result.jsonObject()
                 val entities = json.optJSONObject("entities") ?: JSONObject()
                 buildString {
@@ -93,12 +81,12 @@ class ProfileFragment : Fragment() {
                 }
             }
         }
-        b.profileRawRequest.setOnClickListener { activity.showRawRequestDialog() }
-        b.profileLogout.setOnClickListener { activity.logout() }
+        binding.profileRawRequest.setOnClickListener { host.debugActions.showRawRequestDialog() }
+        binding.profileLogout.setOnClickListener { host.logout() }
     }
 
     override fun onDestroyView() {
-        binding = null
+        _binding = null
         super.onDestroyView()
     }
 }

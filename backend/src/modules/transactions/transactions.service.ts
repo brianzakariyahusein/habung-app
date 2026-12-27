@@ -109,7 +109,6 @@ export class TransactionsService {
                 occurredAt: candidate.occurredAt,
                 description: candidate.description,
                 status: candidate.status,
-                source: candidate.source,
               })),
             },
           );

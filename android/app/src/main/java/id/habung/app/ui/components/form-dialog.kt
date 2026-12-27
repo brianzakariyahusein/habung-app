@@ -1,17 +1,14 @@
 package id.habung.app.ui.components
 
-import android.app.AlertDialog
 import android.content.Context
 import android.text.InputType
 import android.view.LayoutInflater
 import android.widget.ArrayAdapter
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.Spinner
-import android.widget.TextView
-import id.habung.app.R
-import java.util.LinkedHashMap
+import androidx.appcompat.app.AlertDialog
+import id.habung.app.databinding.DialogFormBinding
+import id.habung.app.databinding.FormFieldCheckboxBinding
+import id.habung.app.databinding.FormFieldChoiceBinding
+import id.habung.app.databinding.FormFieldTextBinding
 
 enum class FormFieldType { TEXT, CHOICE, CHECKBOX }
 
@@ -24,6 +21,10 @@ data class FormField(
     val numeric: Boolean = false,
 )
 
+/**
+ * Generic form dialog component. Layouts live in dialog_form.xml and
+ * form_field_*.xml; pages only declare [FormField] descriptors.
+ */
 object FormDialog {
     fun show(
         context: Context,
@@ -32,62 +33,54 @@ object FormDialog {
         submitLabel: String = "Kirim",
         onSubmit: (Map<String, String>) -> Unit,
     ) {
+        val binding = DialogFormBinding.inflate(LayoutInflater.from(context))
         val inflater = LayoutInflater.from(context)
-        val root = inflater.inflate(R.layout.dialog_form, null)
-        val container = root.findViewById<LinearLayout>(R.id.form_fields_container)
         val readers = LinkedHashMap<String, () -> String>()
 
         for (field in fields) {
             when (field.type) {
                 FormFieldType.TEXT -> {
-                    val row = inflater.inflate(R.layout.view_form_text, container, false)
-                    row.findViewById<TextView>(R.id.form_label).text = field.label
-                    val edit = row.findViewById<EditText>(R.id.form_edit).apply {
-                        hint = field.label
-                        setText(field.defaultValue)
-                        inputType = if (field.numeric) {
-                            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                        } else {
-                            InputType.TYPE_CLASS_TEXT
-                        }
+                    val item = FormFieldTextBinding.inflate(inflater, binding.fieldsContainer, true)
+                    item.fieldLabel.text = field.label
+                    item.fieldInput.hint = field.label
+                    item.fieldInput.setText(field.defaultValue)
+                    item.fieldInput.inputType = if (field.numeric) {
+                        InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    } else {
+                        InputType.TYPE_CLASS_TEXT
                     }
-                    container.addView(row)
-                    readers[field.key] = { edit.text.toString().trim() }
+                    readers[field.key] = { item.fieldInput.text.toString().trim() }
                 }
+
                 FormFieldType.CHOICE -> {
-                    val row = inflater.inflate(R.layout.view_form_choice, container, false)
-                    row.findViewById<TextView>(R.id.form_label).text = field.label
-                    val spinner = row.findViewById<Spinner>(R.id.form_spinner).apply {
-                        adapter = ArrayAdapter(
-                            context,
-                            android.R.layout.simple_spinner_item,
-                            field.options.map { it.second },
-                        ).also { adapter ->
-                            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-                        }
+                    val item = FormFieldChoiceBinding.inflate(inflater, binding.fieldsContainer, true)
+                    item.fieldLabel.text = field.label
+                    item.fieldSpinner.adapter = ArrayAdapter(
+                        context,
+                        android.R.layout.simple_spinner_item,
+                        field.options.map { it.second },
+                    ).also { adapter ->
+                        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
                     }
                     val defaultIndex = field.options.indexOfFirst { it.first == field.defaultValue }
-                    if (defaultIndex >= 0) spinner.setSelection(defaultIndex)
-                    container.addView(row)
+                    if (defaultIndex >= 0) item.fieldSpinner.setSelection(defaultIndex)
                     readers[field.key] = {
-                        field.options.getOrNull(spinner.selectedItemPosition)?.first ?: field.defaultValue
+                        field.options.getOrNull(item.fieldSpinner.selectedItemPosition)?.first ?: field.defaultValue
                     }
                 }
+
                 FormFieldType.CHECKBOX -> {
-                    val row = inflater.inflate(R.layout.view_form_checkbox, container, false)
-                    val checkBox = row.findViewById<CheckBox>(R.id.form_checkbox).apply {
-                        text = field.label
-                        isChecked = field.defaultValue == "true"
-                    }
-                    container.addView(row)
-                    readers[field.key] = { if (checkBox.isChecked) "true" else "false" }
+                    val item = FormFieldCheckboxBinding.inflate(inflater, binding.fieldsContainer, true)
+                    item.fieldCheckbox.text = field.label
+                    item.fieldCheckbox.isChecked = field.defaultValue == "true"
+                    readers[field.key] = { if (item.fieldCheckbox.isChecked) "true" else "false" }
                 }
             }
         }
 
         AlertDialog.Builder(context)
             .setTitle(title)
-            .setView(root)
+            .setView(binding.root)
             .setPositiveButton(submitLabel) { _, _ ->
                 onSubmit(readers.mapValues { it.value() })
             }

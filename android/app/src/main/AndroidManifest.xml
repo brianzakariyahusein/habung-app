@@ -7,14 +7,14 @@
     <application
         android:name=".HabungApplication"
         android:allowBackup="false"
-        android:label="Habung Test"
+        android:label="@string/app_name"
         android:theme="@style/Theme.Habung"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="Habung Test"
+            android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -23,9 +23,9 @@
         </activity>
 
         <!--
-            Capture-only service. The UI phase adds permissions explanation screens and the
-            launcher activity. The service only receives notifications for packages in the
-            server-synced allowlist and never receives email or OAuth credentials.
+            Notification capture service. It only receives notifications for
+            packages in the server-synced allowlist and never receives email or
+            OAuth credentials. Production UI/permission screens are still deferred.
         -->
         <service
             android:name=".capture.HabungNotificationListenerService"

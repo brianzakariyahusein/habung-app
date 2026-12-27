@@ -2,95 +2,75 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:padding="@dimen/space_md">
 
-    <ScrollView
+    <TextView
+        style="@style/TextAppearance.Habung.Title"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_height="wrap_content"
+        android:text="@string/screen_chat_title" />
 
-        <LinearLayout
-            style="@style/Habung.Screen"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+    <TextView
+        style="@style/TextAppearance.Habung.Hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_xs"
+        android:layout_marginBottom="@dimen/space_sm"
+        android:text="@string/hint_chat" />
 
-            <TextView style="@style/Habung.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Chat AI" />
-
-            <TextView
-                style="@style/Habung.Label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Draf transaksi harus dikonfirmasi manual; permintaan saran investasi ditolak guardrail." />
-
-            <TextView
-                android:id="@+id/chat_log"
-                style="@style/Habung.Output"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_sm" />
-        </LinearLayout>
-    </ScrollView>
+    <EditText
+        android:id="@+id/chatInput"
+        style="@style/Widget.Habung.Input"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/hint_chat_input"
+        android:inputType="text" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/habung_surface"
-        android:orientation="vertical"
-        android:padding="@dimen/space_md">
+        android:orientation="horizontal">
 
-        <EditText
-            android:id="@+id/chat_input"
-            style="@style/Habung.Input"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Tulis pesan, mis. beli kopi 25.000 tunai" />
+        <Button
+            android:id="@+id/chatSend"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_send" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xs"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/chat_send"
-                style="@style/Habung.Button"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Kirim" />
-
-            <Button
-                android:id="@+id/chat_sessions"
-                style="@style/Habung.Button"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="@dimen/space_xs"
-                android:text="Sesi" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_xs"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/chat_confirm"
-                style="@style/Habung.Button"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Konfirmasi Draf" />
-
-            <Button
-                android:id="@+id/chat_discard"
-                style="@style/Habung.Button"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginStart="@dimen/space_xs"
-                android:text="Buang Draf" />
-        </LinearLayout>
+        <Button
+            android:id="@+id/chatSessions"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_sessions" />
     </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/chatConfirmDraft"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_confirm_draft" />
+
+        <Button
+            android:id="@+id/chatDiscardDraft"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_discard_draft" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/chatLogScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="@dimen/space_sm">
+
+        <TextView
+            android:id="@+id/chatLog"
+            style="@style/Widget.Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="120dp" />
+    </ScrollView>
 </LinearLayout>

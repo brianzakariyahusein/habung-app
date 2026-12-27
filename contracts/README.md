@@ -6,7 +6,7 @@ collection that exercises the full local flow.
 | File | Purpose |
 |---|---|
 | `openapi.yaml` | OpenAPI 3.1.0 contract (all `/v1` routes, schemas, error envelope) |
-| `postman/habung-api.postman_collection.json` | End-to-end collection, 147 requests in 15 folders |
+| `postman/habung-api.postman_collection.json` | End-to-end collection, 146 requests in 15 folders |
 | `postman/habung-local.postman_environment.json` | Local environment with `baseUrl = http://localhost:3000/v1` |
 | `postman/fixtures/sample-import.csv` | Small historical CSV fixture for `POST /v1/imports` |
 | `postman/fixtures/receipt-sample.png` | 1x1 PNG fixture for multipart `POST /v1/attachments` |
@@ -79,7 +79,7 @@ npx newman run contracts/postman/habung-api.postman_collection.json \
   --reporters cli
 ```
 
-Expected result against the local Compose stack: 147 requests, 294 assertions, 0 failures. Re-running
+Expected result against the local Compose stack: 146 requests, 292 assertions, 0 failures. Re-running
 or using `--iteration-count 2` creates a fresh user per iteration and should also finish with 0
 failures.
 
@@ -116,7 +116,7 @@ Folders run in order and share variables captured from earlier responses.
 | `02 Categories` | 4 | System categories, custom category create/update, duplicate-name 409 |
 | `03 Accounts` | 9 | E-wallet, bank, and cash accounts; masked list vs full detail; optimistic `version`; balance audit; stale-version 409 |
 | `04 Transactions & Transfers` | 18 | Manual expense, idempotent replay, duplicate candidate 422 and confirm, update/category correction, void, income with explicit category and income fallback to `Lainnya`, category type mismatch 400, transfer pair, same-account 400, archive/restore |
-| `05 Ingestion & Dedupe` | 11 | GoPay notification auto-post, replay `DUPLICATE`, matching email `MERGED`, sources, unmerge to `PENDING_REVIEW`, confirm split, withdrawal review, rejected package/sender/non-financial email, email merging into an earlier manual transaction |
+| `05 Ingestion & Dedupe` | 10 | GoPay notification auto-post, replay `DUPLICATE`, matching email `MERGED`, sources, unmerge to `PENDING_REVIEW`, confirm split, withdrawal review, rejected package/sender/non-financial email |
 | `06 Budgets` | 7 | Create/list/status/update/archive budget and non-applied recommendations |
 | `07 Savings Goals` | 11 | Goal CRUD, contribution, source account balance unchanged, progress estimate, void contribution |
 | `08 Payment Routines` | 9 | Preferences, routine CRUD, summary estimate, suggestions, archive |
@@ -143,10 +143,8 @@ Folders run in order and share variables captured from earlier responses.
   `/v1/historical-transactions` with `isHistorical: true` and never affect operational totals.
 - **Ingestion dedupe:** the GoPay notification is auto-posted (`POSTED`); replaying the same
   `notificationKeyHash` returns `DUPLICATE` with the same canonical transaction; a matching email
-  returns `MERGED` on the same canonical transaction. An email arriving after a same-account
-  manual transaction with the same amount/type within the strong-identity window (default 30
-  minutes) merges into the manual transaction as `MERGED` instead of duplicating. `POST .../unmerge`
-  creates a new `PENDING_REVIEW` transaction for the split email source.
+  returns `MERGED` on the same canonical transaction. `POST .../unmerge` creates a new
+  `PENDING_REVIEW` transaction for the split email source.
 - **Income categories:** `POST /v1/transactions` with `type = INCOME` always ends up with an income
   category. If no `categoryId` is sent, categorization matches income keywords (`Gaji`, `Freelance`,
   `Investasi`) and otherwise falls back to the system `Lainnya` income category. Supplying an
@@ -157,6 +155,12 @@ Folders run in order and share variables captured from earlier responses.
   mutation marked `REJECTED`.
 - **Sync push idempotency:** replaying the same `clientMutationId` and payload returns the same
   created category id under the stored idempotency result.
+- **Gmail auto-sync (worker):** connected Gmail integrations are polled by the `worker` service every
+  `GMAIL_SYNC_INTERVAL_SECONDS` (default 60, minimum 15). New messages are fetched with
+  `newer_than:7d` (max 20 per tick), already-ingested `gmail:<messageId>` events are skipped, and
+  results use the same dedupe rules as the manual `POST /v1/integrations/gmail/sync` call in folder 13.
+  For phone testing, `GMAIL_REDIRECT_URI` must be a public HTTPS URL reachable from the device
+  (tunnel or deployed host), not `localhost`.
 - **Cleanup:** the final folder revokes the current refresh token, confirms refresh fails with 401,
   deletes the user, and confirms the old access token is rejected with 401. This also verifies the
   guard checks the user status, not only the JWT signature.
@@ -210,6 +214,8 @@ curl -s -X POST http://localhost:3000/v1/ingestions/notification \
 | Multipart request cannot find fixture | Run Newman from the repository root or update the fixture paths in folder 12 to absolute paths. |
 | `401 UNAUTHORIZED` after cleanup | Expected: the collection deletes its test user at the end. Re-run from the beginning to create a fresh user. |
 | `RATE_LIMITED` on `POST /v1/insights/refresh` | The endpoint is limited to once per minute per user. Wait a minute or use a fresh run iteration. |
+| Android capture does not arrive from mobile data | The phone cannot reach the local backend. Expose port 3000 over an HTTPS tunnel (`cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`), set the app URL to `https://<public-host>/v1`, set `GMAIL_REDIRECT_URI` to the same host, enable Notification Access, and sync the notification allowlist. |
+| Gmail sync returns no new transactions | Check `docker compose logs worker` for `Gmail auto-sync` lines, confirm the integration is `CONNECTED` via `GET /v1/integrations`, and verify `GMAIL_*` credentials plus a public `GMAIL_REDIRECT_URI`. |
 | Login with the registered email fails with 401 | Passwords are hashed with Argon2; ensure the `runPassword` variable was not overwritten and that the user was not deleted by an earlier run with the same email. |
 
 ## Related documents
