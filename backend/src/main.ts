@@ -1,14 +1,20 @@
 import { NestFactory } from '@nestjs/core';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { BigIntSerializerInterceptor } from './common/bigint-serializer.interceptor';
 import { HttpExceptionFilter } from './common/http-exception.filter';
+import { validateRuntimeEnv } from './config/validate-env';
 
 async function bootstrap() {
+  validateRuntimeEnv();
   const app = await NestFactory.create(AppModule, { bufferLogs: false });
   const config = app.get(ConfigService);
-  app.setGlobalPrefix('v1');
+  // Keep `/` unprefixed so visiting the deployment URL shows service info
+  // instead of a confusing 404; every API route still lives under `/v1`.
+  app.setGlobalPrefix('v1', {
+    exclude: [{ path: '/', method: RequestMethod.GET }],
+  });
   app.enableCors({ origin: true, credentials: true });
   app.useGlobalPipes(
     new ValidationPipe({
@@ -21,8 +27,9 @@ async function bootstrap() {
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalInterceptors(new BigIntSerializerInterceptor());
   const port = config.get<number>('app.port') ?? 3000;
-  await app.listen(port, '0.0.0.0');
-  Logger.log(`Habung API listening on http://0.0.0.0:${port}/v1`, 'Bootstrap');
+  // Vercel's NestJS zero-config runtime instruments app.listen() (no host arg needed).
+  await app.listen(port);
+  Logger.log(`Habung API listening on port ${port} (prefix /v1)`, 'Bootstrap');
 }
 
 void bootstrap();

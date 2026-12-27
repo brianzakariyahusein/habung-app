@@ -1703,7 +1703,7 @@ paths:
   /v1/attachments:
     post:
       tags: [Attachments]
-      summary: Upload a receipt/bill attachment (multipart field `file`; max 10 MB)
+      summary: Upload a receipt/bill attachment (multipart field `file`; max `UPLOAD_MAX_BYTES`, default 4 MB)
       requestBody:
         required: true
         content:
@@ -2617,7 +2617,7 @@ paths:
   /v1/imports:
     post:
       tags: [Imports]
-      summary: Upload historical CSV (multipart `file`, plus `accountId`, `rangeOption`)
+      summary: Upload historical CSV (multipart `file`, plus `accountId`, `rangeOption`; max `UPLOAD_MAX_BYTES`, default 4 MB)
       requestBody:
         required: true
         content:

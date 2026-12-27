@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AuthenticatedUser, CurrentUser } from '../../common/decorators/current-user.decorator';
+import { resolveUploadMaxBytes } from '../../config/upload-limit';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AttachmentsService, UploadedFileLike } from './attachments.service';
 import { ExtractReceiptDto, LinkAttachmentDto } from './dto/attachments.dto';
@@ -23,7 +24,7 @@ export class AttachmentsController {
   constructor(private readonly attachmentsService: AttachmentsService) {}
 
   @Post('attachments')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: resolveUploadMaxBytes(), files: 1 } }))
   upload(
     @CurrentUser() user: AuthenticatedUser,
     @UploadedFile() file: UploadedFileLike | undefined,

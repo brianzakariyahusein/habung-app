@@ -53,7 +53,7 @@ android/
 │   ├── values/                             # colors.xml, dimens.xml, strings.xml, styles.xml, themes.xml
 │   ├── color/habung_nav_text.xml           # Selected/unselected nav text color selector
 │   └── drawable/                           # bg_card, bg_input, bg_output, bg_nav_item
-├── app/build.gradle.kts                    # appcompat, fragment-ktx, WorkManager, viewBinding
+├── app/build.gradle.kts                    # appcompat, fragment-ktx, WorkManager, viewBinding, BuildConfig.API_BASE_URL
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── gradlew / gradlew.bat / gradle/wrapper/
@@ -87,10 +87,12 @@ android/
 
 ## Test console UI
 
-- **Auth screen:** register or login against the backend, edit backend URL (`URL` button). Default
-  `http://10.0.2.2:3000/v1` works from an Android emulator. For a physical device on any network use a
-  public HTTPS URL (see "Running without USB or same Wi-Fi" below); any URL saved in the app is read
-  dynamically by both the UI client and the capture runtime.
+- **Auth screen:** register or login against the backend, edit backend URL (`URL` button). The default
+  URL is baked into the APK from `habungApiBaseUrl` (`BuildConfig.API_BASE_URL`): set it to
+  `https://<project>.vercel.app/v1` before building the test/lomba APK; if unset it falls back to
+  `http://10.0.2.2:3000/v1` (Android emulator). A URL saved with the `URL` button overrides the build
+  default per install, and any saved URL is read dynamically by both the UI client and the capture
+  runtime.
 - **Bottom navigation:** Beranda, Aktivitas, `+`, Kelola, Profile; separate **Chat AI** button above
   the bottom bar.
 - **`+`:** Uang Masuk, Uang Keluar, Transfer Uang. Income/expense forms require selecting a category
@@ -124,7 +126,7 @@ Clear app data or logout to reset local session/capture state.
 | `HabungNotificationListenerService` + `NotificationFlushWorker` | `POST /v1/ingestions/notification` | Sends only the minimal payload: `packageName`, `notificationKeyHash`, `title`, `text`, `bigText`, `subText`, `postTime`. |
 | `GmailSyncScheduler.requestAuthorizationUrl()` | `POST /v1/integrations/gmail/connect` | Returns `authorizationUrl`; the app opens it in a browser/Custom Tab. |
 | `GmailSyncWorker` / `GmailSyncScheduler.syncImmediate()` | `POST /v1/integrations/gmail/sync` | Triggered immediately by Gmail notifications (`com.google.android.gm`, throttled 10s), on login, or manually. |
-| Backend worker (Docker `worker` service) | Gmail API | Polls every connected Gmail integration periodically (`GMAIL_SYNC_INTERVAL_SECONDS`, default 60, minimum 15) even when the phone is offline. |
+| Backend Gmail auto-sync | Gmail API | Local Docker: `worker` service polls every `GMAIL_SYNC_INTERVAL_SECONDS` (default 60, minimum 15). Vercel: Supabase `pg_cron` + `pg_net` calls `POST /v1/internal/gmail-sync` (`x-cron-secret`) every minute. Both ingest new emails even when the phone is offline. |
 | `GmailSyncScheduler.disconnect()` | `DELETE /v1/integrations/gmail` | Revokes and removes tokens on the backend. |
 
 The backend remains authoritative for `POSTED`, `PENDING_REVIEW`, `MERGED`, `DUPLICATE`, and
@@ -145,9 +147,11 @@ a privacy pre-filter; the backend re-checks package and sender allowlists.
 3. For Gmail notifications, the listener calls `GmailSyncScheduler.onGmailNotification()`: throttled
    to once per 10 seconds, it immediately asks the backend to run `POST /v1/integrations/gmail/sync`
    and falls back to `WorkManager` if offline.
-4. Even without any Gmail notification or when the phone is off, the backend `worker` polls connected
-   Gmail integrations every `GMAIL_SYNC_INTERVAL_SECONDS` (default 60s) and ingests new bank/e-wallet
-   emails. Already-seen Gmail message ids are skipped (`gmail:<messageId>` in `ingestion_events`).
+4. Even without any Gmail notification or when the phone is off, backend auto-sync ingests new
+   bank/e-wallet emails: locally the Docker `worker` polls every `GMAIL_SYNC_INTERVAL_SECONDS`
+   (default 60s); on Vercel, Supabase Cron calls `POST /v1/internal/gmail-sync` every minute
+   (`infrastructure/supabase/gmail-sync-cron.sql`). Already-seen Gmail message ids are skipped
+   (`gmail:<messageId>` in `ingestion_events`).
 5. Inserts go through the same backend dedupe as everything else: exact/strong matches (for example a
    transaction the user already entered manually) are `MERGED` into the existing transaction instead
    of creating a second one; ambiguous matches go to `PENDING_REVIEW` and do not affect balances.
@@ -156,20 +160,27 @@ a privacy pre-filter; the backend re-checks package and sender allowlists.
 ## Running without USB or the same Wi-Fi (public backend URL)
 
 Capture works on mobile data or any network only if the phone can reach the backend, because Gmail
-OAuth, tokens, parsing, and dedupe live on the server. The default `10.0.2.2` (emulator) and laptop
-LAN IP (same Wi-Fi) are development-only; `adb reverse` is USB-only.
+OAuth, tokens, parsing, and dedupe live on the server. `10.0.2.2` (emulator), the laptop LAN IP (same
+Wi-Fi), and `adb reverse` (USB) are development-only.
 
-- **Local development without USB:** expose the local backend over HTTPS with a tunnel, for example
-  Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:3000`) or ngrok
-  (`ngrok http 3000`), then set the app's URL button to `https://<public-host>/v1`.
-- **Production:** deploy the backend behind HTTPS (VPS/container platform), set the app URL to
-  `https://<api-host>/v1`, and allow cleartext to stay off (release builds already set
-  `usesCleartextTraffic=false`).
-- **Gmail OAuth redirect:** `GMAIL_REDIRECT_URI` in `.env` must use the same public HTTPS host, e.g.
-  `https://<public-host>/v1/integrations/gmail/callback`, because the OAuth callback is opened by the
-  phone browser. Restart `backend` and `worker` after changing it.
+- **Production and lomba (recommended, free, no card, stable URL):** deploy the backend to Vercel +
+  Supabase (full guide in [`../infrastructure/README.md`](../infrastructure/README.md)). After the
+  Vercel deploy, set `habungApiBaseUrl=https://<project>.vercel.app/v1` in `android/gradle.properties`
+  (or pass `-PhabungApiBaseUrl=...`) and rebuild the APK. `GMAIL_REDIRECT_URI` on Vercel must be
+  `https://<project>.vercel.app/v1/integrations/gmail/callback` and registered in Google Cloud Console.
+  The release APK then works from any network without USB or a tunnel. Keep cleartext off in release
+  builds (`usesCleartextTraffic=false` already set); Vercel serves HTTPS.
+- **Local development without USB (temporary):** expose the local backend over HTTPS with a tunnel,
+  for example Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:3000`) or ngrok
+  (`ngrok http 3000`), then set the app's URL button to `https://<public-host>/v1` and set
+  `GMAIL_REDIRECT_URI=https://<public-host>/v1/integrations/gmail/callback` in `.env`, then restart
+  `backend` and `worker`. Quick tunnels change URL on restart; ngrok free has a static dev domain but
+  requires the laptop to stay awake.
+- **Gmail OAuth redirect:** `GMAIL_REDIRECT_URI` must match the public host exactly because the OAuth
+  callback is opened by the phone browser. Changing it requires redeploying/restarting the backend and
+  updating the authorized redirect URI in Google Cloud Console.
 - If tunnel/LAN access fails from the phone while the laptop serves `0.0.0.0:3000`, check AP client
-  isolation, VPN on the phone, or subnet mismatch; a public HTTPS tunnel avoids all of these.
+  isolation, VPN on the phone, or subnet mismatch; a public HTTPS URL avoids all of these.
 
 ## Behaviour and privacy boundaries
 
@@ -190,7 +201,7 @@ LAN IP (same Wi-Fi) are development-only; `adb reverse` is USB-only.
   `notificationKeyHash` and the backend dedupes replays/reposts. Consecutive identical queue entries
   are also skipped locally. Backend cross-source dedupe protects manual-vs-automatic duplicates.
 - **Cleartext HTTP:** debug builds allow cleartext only for local testing (`http://10.0.2.2:3000/v1`
-  or laptop LAN IP); release builds keep `usesCleartextTraffic=false`. Prefer HTTPS tunnels for
+  or laptop LAN IP); release builds keep `usesCleartextTraffic=false`. Prefer an HTTPS URL (Vercel) for
   physical devices even on debug builds.
 
 ## Wiring for the app layer
@@ -216,6 +227,15 @@ On logout the app calls `CaptureRuntime.clear()` and clears the allowlist/outbox
 Prerequisites: JDK 17+, Android SDK platform 36 and build-tools 36, `ANDROID_HOME` or
 `ANDROID_SDK_ROOT` configured.
 
+To bake the production backend URL into the APK, set it once in `android/gradle.properties`:
+
+```properties
+habungApiBaseUrl=https://<project>.vercel.app/v1
+```
+
+(or pass `-PhabungApiBaseUrl=https://<project>.vercel.app/v1` / set `HABUNG_API_BASE_URL` for a single
+build). Without it the build falls back to `http://10.0.2.2:3000/v1` for the emulator.
+
 ```bash
 cd android
 ./gradlew :app:assembleDebug
@@ -230,9 +250,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 On an emulator the backend at `http://localhost:3000/v1` on the host is reachable as
-`http://10.0.2.2:3000/v1`. On a physical device, use a public HTTPS URL (tunnel/VPS) so capture works
-on mobile data; `adb reverse tcp:3000 tcp:3000` + `http://127.0.0.1:3000/v1` remains a USB-only debug
-option. After installing, enable Notification Access for the app and press "Sync Sumber Notifikasi".
+`http://10.0.2.2:3000/v1`. On a physical device, use the Vercel HTTPS URL so capture works on mobile
+data (or a temporary tunnel); `adb reverse tcp:3000 tcp:3000` + `http://127.0.0.1:3000/v1` remains a
+USB-only debug option. A URL previously saved through the app's `URL` button overrides the new build
+default, so update it or clear app data after changing the default. After installing, enable
+Notification Access for the app, press "Sync Sumber Notifikasi", and (on Xiaomi/MIUI) disable battery
+restrictions and allow autostart.
 
 ## Not in this area yet
 

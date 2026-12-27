@@ -10,7 +10,7 @@
     <string name="nav_profile">Profil</string>
 
     <string name="screen_auth_title">Habung Test Console</string>
-    <string name="screen_auth_hint">Ubah backend lewat tombol URL di kanan atas (10.0.2.2 untuk emulator, IP LAN atau URL publik untuk perangkat fisik).</string>
+    <string name="screen_auth_hint">Default mengikuti build APK (URL Vercel untuk rilis uji). Ubah backend lewat tombol URL di kanan atas bila perlu.</string>
     <string name="label_full_name">Nama lengkap</string>
     <string name="label_email">Email</string>
     <string name="label_phone">Nomor telepon</string>

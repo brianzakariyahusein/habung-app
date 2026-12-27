@@ -1,3 +1,5 @@
+import { resolveUploadMaxBytes } from './upload-limit';
+
 export default () => ({
   app: {
     nodeEnv: process.env.NODE_ENV ?? 'development',
@@ -5,9 +7,16 @@ export default () => ({
   },
   database: {
     url: process.env.DATABASE_URL,
+    directUrl: process.env.DIRECT_URL,
   },
   redis: {
     url: process.env.REDIS_URL ?? 'redis://localhost:6379',
+  },
+  cron: {
+    secret: process.env.CRON_SECRET ?? '',
+  },
+  uploads: {
+    maxBytes: resolveUploadMaxBytes(),
   },
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET ?? 'dev-only-change-me',
@@ -20,6 +29,7 @@ export default () => ({
     oauthClientId: process.env.GOOGLE_OAUTH_CLIENT_ID ?? '',
     oauthClientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? '',
     gmailRedirectUri: process.env.GMAIL_REDIRECT_URI ?? '',
+    tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY ?? '',
   },
   gmail: {
     syncIntervalSeconds: Number.parseInt(process.env.GMAIL_SYNC_INTERVAL_SECONDS ?? '60', 10),

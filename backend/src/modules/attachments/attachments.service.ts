@@ -22,7 +22,7 @@ export interface UploadedFileLike {
 }
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
-const MAX_SIZE_BYTES = 10 * 1024 * 1024;
+const FALLBACK_MAX_SIZE_BYTES = 4 * 1024 * 1024;
 
 @Injectable()
 export class AttachmentsService {
@@ -38,8 +38,14 @@ export class AttachmentsService {
     if (!ALLOWED_MIME.has(file.mimetype)) {
       throw Errors.validation('Unsupported file type; allowed: image/jpeg, image/png, image/webp, application/pdf');
     }
-    if (file.size > MAX_SIZE_BYTES) {
-      throw new ApiError('ATTACHMENT_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Attachment exceeds the 10 MB limit');
+    const maxBytes = this.config.get<number>('uploads.maxBytes') ?? FALLBACK_MAX_SIZE_BYTES;
+    if (file.size > maxBytes) {
+      const limitMb = Math.max(1, Math.round(maxBytes / (1024 * 1024)));
+      throw new ApiError(
+        'PAYLOAD_TOO_LARGE',
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        `Attachment exceeds the ${limitMb} MB upload limit`,
+      );
     }
     if (transactionId) await this.assertOwnedTransaction(userId, transactionId);
     if (!this.storage.isConfigured()) {

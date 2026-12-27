@@ -397,7 +397,7 @@ export class IntegrationsService {
   }
 
   private encryptionSecret(): string {
-    return this.config.get<string>('google.tokenEncryptionKey') ?? 'dev-only-token-key';
+    return this.config.get<string>('google.tokenEncryptionKey') || 'dev-only-token-key';
   }
 
   private oauthClient(redirectUri: string): OAuth2Client {

@@ -105,6 +105,24 @@ npx newman run contracts/postman/habung-api.postman_collection.json \
   --env-var "baseUrl=http://localhost:3100/v1"
 ```
 
+### Running against the Vercel + Supabase deployment
+
+After deploying the backend to Vercel (see `infrastructure/README.md`), seed the Supabase database and
+run the same collection against the public URL:
+
+```bash
+npx newman run contracts/postman/habung-api.postman_collection.json \
+  -e contracts/postman/habung-local.postman_environment.json \
+  --env-var "baseUrl=https://<project>.vercel.app/v1"
+```
+
+The first request can be slower because of a Vercel cold start. Multipart fixtures in folder 12 are
+small; the backend caps multipart uploads at `UPLOAD_MAX_BYTES` (default 4 MB) so requests stay under
+Vercel's 4.5 MB function body limit (larger requests return 413 `PAYLOAD_TOO_LARGE`).
+
+The Gmail cron endpoint `POST /v1/internal/gmail-sync` is intentionally not in the public Postman
+collection; verify it manually with the `x-cron-secret` header (see `infrastructure/README.md`).
+
 ## Collection flow
 
 Folders run in order and share variables captured from earlier responses.

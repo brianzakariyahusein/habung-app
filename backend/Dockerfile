@@ -4,10 +4,9 @@ WORKDIR /app
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
-RUN npm install
-
 COPY prisma ./prisma
-RUN npx prisma generate
+# npm install runs the postinstall hook (`prisma generate`), so prisma/ must be present first.
+RUN npm install
 
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src

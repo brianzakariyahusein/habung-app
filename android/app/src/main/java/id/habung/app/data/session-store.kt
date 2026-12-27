@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import id.habung.app.BuildConfig
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -98,7 +99,14 @@ class SessionStore(context: Context) {
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://10.0.2.2:3000/v1"
+        /**
+         * Default comes from BuildConfig.API_BASE_URL (android/app/build.gradle.kts),
+         * so release/test APKs can point straight at the Vercel deployment without
+         * the user typing a URL. The URL button still overrides it per install.
+         */
+        val DEFAULT_BASE_URL: String
+            get() = BuildConfig.API_BASE_URL.trim().trimEnd('/').ifBlank { FALLBACK_BASE_URL }
+        private const val FALLBACK_BASE_URL = "http://10.0.2.2:3000/v1"
         private const val PREFERENCES_NAME = "habung-test-session"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_ACCESS_TOKEN = "access_token"

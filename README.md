@@ -13,7 +13,7 @@ habung-app/
 ├── backend/            # NestJS API, Prisma schema/migrations, ingestion parser, tests
 ├── contracts/          # OpenAPI 3.1 contract + Postman collection/environment + testing guide
 ├── docs/               # PRD, SRS, TDD, UI reference material
-├── infrastructure/     # Local infrastructure notes
+├── infrastructure/     # Local infra notes + Vercel/Supabase deployment guide + pg_cron SQL
 ├── .env.example        # Environment template (no secrets)
 ├── docker-compose.yml  # PostgreSQL, Redis, S3 storage (Silo), backend, worker
 └── README.md
@@ -35,6 +35,8 @@ All modules are wired in `backend/src/app.module.ts` and covered by `contracts/o
 - Dashboard, insights, notifications (`/v1/dashboard`, `/v1/insights`, `/v1/notifications`)
 - Attachments, receipt OCR extraction, historical imports, CSV exports (`/v1/attachments`, `/v1/receipts/extract`, `/v1/imports`, `/v1/historical-transactions`, `/v1/exports`)
 - Gmail backend integration and offline sync (`/v1/integrations`, `/v1/sync/pull`, `/v1/sync/push`)
+- Internal machine endpoint for serverless Gmail auto-sync (`POST /v1/internal/gmail-sync`, protected by
+  `x-cron-secret` / `CRON_SECRET`; not part of the public contract)
 
 Money is stored as `BIGINT` minor units (for example Rp45.000 = `45000`) with a 3-letter currency.
 Responses use camelCase JSON. Errors use `{ "error": { "code", "message", "details?" } }`.
@@ -94,6 +96,32 @@ and periodically syncs every connected Gmail integration (`GMAIL_SYNC_INTERVAL_S
 minimum 15) so bank/e-wallet emails are ingested even when the phone is offline.
 The seed creates system categories, the institution catalog, market instruments/quotes/daily history
 (including informational index `IHSG`), and reminder defaults.
+
+### 3.1 Production/demo hosting: Vercel + Supabase (free, no card, stable URL)
+
+To let phones on mobile data use Habung without a laptop or tunnel, deploy the backend to **Vercel
+Hobby** and use **Supabase Free** (Postgres + private S3-compatible Storage), **Upstash Redis Free**, and
+**Supabase Cron** (`pg_cron` + `pg_net`) for the per-minute Gmail sync. Everything fits the free tiers
+and keeps one stable URL `https://<project>.vercel.app/v1`.
+
+Key points (full step-by-step guide with commands, env table, Google OAuth, cron SQL, and Android
+build instructions: [`infrastructure/README.md`](infrastructure/README.md)):
+
+- Vercel project root is `backend/`; `backend/vercel.json` selects zero-config NestJS on `sin1`.
+- Supabase DB: `DATABASE_URL` = transaction pooler port 6543 with `pgbouncer=true&connection_limit=1`;
+  `DIRECT_URL` = session pooler port 5432 for `npx prisma migrate deploy` + `npm run seed`.
+- Supabase Storage: private bucket `habung-private` + S3 access keys (`S3_*` env vars).
+- Upstash: `REDIS_URL=rediss://...`.
+- Gmail auto-sync on Vercel: run `infrastructure/supabase/gmail-sync-cron.sql` in the Supabase SQL
+  Editor (replace the URL and `CRON_SECRET`) so `pg_cron` calls `POST /v1/internal/gmail-sync` every
+  minute; the Docker `worker` stays local-only.
+- Uploads (attachments/CSV imports) default to a 4 MB limit (`UPLOAD_MAX_BYTES`) because Vercel caps
+  request bodies at 4.5 MB.
+- After deploy, set `habungApiBaseUrl=https://<project>.vercel.app/v1` in `android/gradle.properties`
+  and rebuild the APK so the Vercel URL is the default; `GMAIL_REDIRECT_URI` must be
+  `https://<project>.vercel.app/v1/integrations/gmail/callback` and registered in Google Cloud.
+- No card is required, but Vercel Hobby is for personal/non-commercial use; Supabase Free pauses after
+  about a week without activity (the minute cron keeps it active) and has no automatic backups.
 
 MinIO community images (`minio/minio`, `minio/mc`) are no longer published on Docker Hub. Local
 Compose therefore uses `pgsty/silo` and `pgsty/mc`, a MinIO-compatible fork with the same S3 API,
@@ -188,7 +216,8 @@ transactions.
   access tokens through `SessionTokenRefresher`, so capture works without the UI open.
 - Backend-only Gmail flow: connect (`POST /v1/integrations/gmail/connect` returns an authorization
   URL; tokens stay encrypted on the server; no Google OAuth SDK or token on the device) and periodic
-  worker sync (`GMAIL_SYNC_INTERVAL_SECONDS`) that ingests new emails even when the phone is off.
+  sync (local Docker `worker` via `GMAIL_SYNC_INTERVAL_SECONDS`; on Vercel via Supabase `pg_cron`
+  calling `POST /v1/internal/gmail-sync`) that ingests new emails even when the phone is off.
   Manual and automatic records share backend dedupe (`MERGED`/`PENDING_REVIEW`), preventing double
   transactions.
 - `MainActivity` as the main hub (shell + fragment switching) and a structured test-console UI:
@@ -198,10 +227,12 @@ transactions.
   Aktivitas, `+` Uang Masuk/Uang Keluar/Transfer, Kelola, Chat AI drafts, and Profile with capture/
   Gmail/sync/debug actions. Session tokens are encrypted with an Android Keystore AES-GCM key; this
   UI is a test harness and structure reference, not the final product UI.
-- Physical-device capture on mobile data needs a publicly reachable backend: expose local Docker
-  through an HTTPS tunnel (Cloudflare Tunnel/ngrok) or deploy to a VPS, then set the app URL to
-  `https://<host>/v1`; `GMAIL_REDIRECT_URI` must point to the same public host. `10.0.2.2`, LAN IP,
-  and `adb reverse` are development-only options.
+- Physical-device capture on mobile data needs a publicly reachable backend: deploy to Vercel +
+  Supabase (section 3.1, recommended for publishing/testing) or temporarily expose local Docker
+  through an HTTPS tunnel (Cloudflare Tunnel/ngrok). Set `GMAIL_REDIRECT_URI` to the same public host.
+  The APK's default URL comes from `habungApiBaseUrl` in `android/gradle.properties` (baked into
+  `BuildConfig.API_BASE_URL`, still overridable with the in-app URL button); `10.0.2.2`, LAN IP, and
+  `adb reverse` are fallback/local development-only options.
 
 See `android/README.md` for the folder map, realtime capture flow, privacy boundaries, frontend
 extension guide, and build/install steps (`cd android && ./gradlew :app:assembleDebug`). Production

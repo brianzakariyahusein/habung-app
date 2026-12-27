@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   CategoryStatus,
   HistoricalTransactionType,
@@ -27,10 +28,20 @@ export class ImportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly config: ConfigService,
   ) {}
 
   async upload(userId: string, file: UploadedFileLike | undefined, dto: UploadHistoricalImportDto) {
     if (!file) throw Errors.validation('file is required (multipart field named "file")');
+    const maxBytes = this.config.get<number>('uploads.maxBytes') ?? 4 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      const limitMb = Math.max(1, Math.round(maxBytes / (1024 * 1024)));
+      throw new ApiError(
+        'PAYLOAD_TOO_LARGE',
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        `Import file exceeds the ${limitMb} MB upload limit`,
+      );
+    }
     const fileName = file.originalname || 'import.csv';
     const lower = fileName.toLowerCase();
     if (!lower.endsWith('.csv') && file.mimetype !== 'text/csv') {

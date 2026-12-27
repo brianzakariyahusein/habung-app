@@ -25,6 +25,10 @@ export class StorageService {
       endpoint,
       region: this.config.get<string>('storage.region') ?? 'us-east-1',
       forcePathStyle: this.config.get<boolean>('storage.forcePathStyle') ?? true,
+      // Supabase Storage S3 rejects flexible checksum headers for some operations
+      // (presigned PUT in particular); only send them when the API requires it.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       credentials: {
         accessKeyId: this.config.get<string>('storage.accessKey') ?? '',
         secretAccessKey: this.config.get<string>('storage.secretKey') ?? '',
