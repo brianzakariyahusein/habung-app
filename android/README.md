@@ -125,7 +125,7 @@ Clear app data or logout to reset local session/capture state.
 | `NotificationSourceSyncWorker` | `GET /v1/notification-sources` | Stores `packageNames`, `emailDomains`, `parserVersion` as non-sensitive config. |
 | `HabungNotificationListenerService` + `NotificationFlushWorker` | `POST /v1/ingestions/notification` | Sends only the minimal payload: `packageName`, `notificationKeyHash`, `title`, `text`, `bigText`, `subText`, `postTime`. |
 | `GmailSyncScheduler.requestAuthorizationUrl()` | `POST /v1/integrations/gmail/connect` | Returns `authorizationUrl`; the app opens it in a browser/Custom Tab. |
-| `GmailSyncWorker` / `GmailSyncScheduler.syncImmediate()` | `POST /v1/integrations/gmail/sync` | Triggered immediately by Gmail notifications (`com.google.android.gm`, throttled 10s), on login, or manually. |
+| `GmailSyncWorker` / `GmailSyncScheduler.syncImmediate()` | `POST /v1/integrations/gmail/sync` | Triggered immediately by Gmail notifications (`com.google.android.gm`, no throttle), on login, or manually. Backend scans all supported sender domains over the last 30 days and parses nested MIME/HTML bodies. |
 | Backend Gmail auto-sync | Gmail API | Local Docker: `worker` service polls every `GMAIL_SYNC_INTERVAL_SECONDS` (default 60, minimum 15). Vercel: Supabase `pg_cron` + `pg_net` calls `POST /v1/internal/gmail-sync` (`x-cron-secret`) every minute. Both ingest new emails even when the phone is offline. |
 | `GmailSyncScheduler.disconnect()` | `DELETE /v1/integrations/gmail` | Revokes and removes tokens on the backend. |
 
@@ -140,13 +140,14 @@ a privacy pre-filter; the backend re-checks package and sender allowlists.
    even when `MainActivity` was never opened or the process was restarted in the background.
 2. When a notification from an allowlisted package arrives, `HabungNotificationListenerService`
    validates/dedupes it locally, writes the candidate to the bounded outbox, and triggers
-   `NotificationFlushScheduler.flushImmediate()`: a background thread calls
-   `POST /v1/ingestions/notification` directly within seconds instead of waiting for a job scheduler.
-   If the direct flush fails (offline, 5xx, 401 after refresh), `WorkManager` retries with network
-   constraints and exponential backoff.
-3. For Gmail notifications, the listener calls `GmailSyncScheduler.onGmailNotification()`: throttled
-   to once per 10 seconds, it immediately asks the backend to run `POST /v1/integrations/gmail/sync`
-   and falls back to `WorkManager` if offline.
+   `NotificationFlushScheduler.flushImmediate()`: a background thread immediately calls
+   `POST /v1/ingestions/notification` and drains the whole outbox, without initializing WorkManager
+   on the listener main thread (no artificial delay). If the direct flush fails (offline, 5xx, 401
+   after refresh), `WorkManager` retries with network constraints and exponential backoff.
+3. For Gmail notifications, the listener calls `GmailSyncScheduler.onGmailNotification()`: it
+   immediately asks the backend to run `POST /v1/integrations/gmail/sync` with no cooldown/throttle
+   and falls back to `WorkManager` if offline/failed. Profile → **Sync Gmail** shows a readable
+   summary (`scannedMessages`, `ingested`, `mergedOrDuplicate`, `rejected`, `lastSyncAt`).
 4. Even without any Gmail notification or when the phone is off, backend auto-sync ingests new
    bank/e-wallet emails: locally the Docker `worker` polls every `GMAIL_SYNC_INTERVAL_SECONDS`
    (default 60s); on Vercel, Supabase Cron calls `POST /v1/internal/gmail-sync` every minute
