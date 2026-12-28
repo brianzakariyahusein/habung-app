@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/splashRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/habung_auth_splash_bg"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <ImageView
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:background="@drawable/bg_auth_logo_chip_splash"
+            android:contentDescription="@string/auth_logo_description"
+            android:src="@drawable/ic_leaf_splash" />
+
+        <ImageView
+            android:layout_width="@dimen/auth_wordmark_width"
+            android:layout_height="@dimen/auth_wordmark_height"
+            android:layout_marginTop="31.2dp"
+            android:contentDescription="@string/auth_logo_description"
+            android:src="@drawable/ic_habung_wordmark" />
+
+        <TextView
+            style="@style/TextAppearance.Habung.Auth.SplashTagline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14.1dp"
+            android:text="@string/auth_splash_tagline" />
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,917 @@
+package id.habung.app.ui.common
+
+import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.Dialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
+import android.text.InputFilter
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.res.ResourcesCompat
+import id.habung.app.R
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+const val FILL = MATCH
+
+/** Adds [v] to a vertical/horizontal LinearLayout with dp margins. */
+fun LinearLayout.add(v: View, w: Int = WRAP, h: Int = WRAP, weight: Float = 0f, gravity: Int = -1, ml: Int = 0, mt: Int = 0, mr: Int = 0, mb: Int = 0) {
+    val p = LinearLayout.LayoutParams(w, h, weight)
+    if (gravity != -1) p.gravity = gravity
+    val d = resources.displayMetrics.density
+    p.setMargins((ml * d).toInt(), (mt * d).toInt(), (mr * d).toInt(), (mb * d).toInt())
+    addView(v, p)
+}
+
+/** Flexible 1px spacer that pushes following siblings (linear weight). */
+fun LinearLayout.addSpace(weight: Float = 1f) {
+    addView(View(context), LinearLayout.LayoutParams(0, 1, weight))
+}
+
+/**
+ * Convenience overload mirroring [add] under the familiar `addView` name:
+ * `col.addView(child, MATCH, WRAP, mt = 8)` or `row.addView(child, 0, WRAP, 1f)`.
+ * Calls with (View, width, height) still resolve to the platform member first.
+ */
+fun LinearLayout.addView(v: View, w: Int, h: Int, weight: Float = 0f, gravity: Int = -1, ml: Int = 0, mt: Int = 0, mr: Int = 0, mb: Int = 0) {
+    add(v, w, h, weight, gravity, ml, mt, mr, mb)
+}
+
+/**
+ * Programmatic UI kit for the redesigned Habung screens. Every view is built
+ * from plain Android widgets (no Material/Compose) using the design tokens in
+ * res/values/colors.xml so the pages stay independent from XML boilerplate.
+ */
+class Kit(val ctx: Context) {
+    val density: Float get() = ctx.resources.displayMetrics.density
+    fun dp(v: Number): Int = Math.round(v.toFloat() * density)
+    fun dpf(v: Number): Float = v.toFloat() * density
+    fun sp(v: Number): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v.toFloat(), ctx.resources.displayMetrics)
+
+    // Palette (mirrors res/values/colors.xml)
+    val BG = Color.parseColor("#F7F9F2")
+    val WHITE = Color.parseColor("#FFFFFF")
+    val INK = Color.parseColor("#132C24")
+    val MUTED = Color.parseColor("#53675D")
+    val LINE = Color.parseColor("#E1E9DE")
+    val PRIMARY = Color.parseColor("#005541")
+    val DARK = Color.parseColor("#082E25")
+    val DARK_LINE = Color.parseColor("#1F4A3E")
+    val LIME = Color.parseColor("#D9F7A0")
+    val SOFT = Color.parseColor("#EAF2E6")
+    val SOFT_STRONG = Color.parseColor("#C9E7D4")
+    val GREEN = Color.parseColor("#1F8A4C")
+    val GREEN_ACCENT = Color.parseColor("#00875F")
+    val RED = Color.parseColor("#DD4725")
+    val DANGER = Color.parseColor("#C0392B")
+    val BLUE = Color.parseColor("#2F5FA8")
+    val BLUE_SOFT = Color.parseColor("#E4EBF7")
+    val WARN = Color.parseColor("#E0A526")
+    val WARN_DARK = Color.parseColor("#A8610A")
+    val WARN_SOFT = Color.parseColor("#FDF1D6")
+    val TILE_NEUTRAL = Color.parseColor("#F1F4ED")
+    val TILE_TEAL = Color.parseColor("#DEF3ED")
+    val TILE_AMBER = Color.parseColor("#F4EBD8")
+    val TILE_BLUE = Color.parseColor("#E7EEFA")
+    val TILE_RED = Color.parseColor("#FBE5E0")
+    val TOGGLE_OFF = Color.parseColor("#C9D5CD")
+    val NAV_INACTIVE = Color.parseColor("#7C8C85")
+    val PROGRESS_TRACK = Color.parseColor("#E3EDE4")
+    val AI_BTN = Color.parseColor("#E1EFE1")
+    val AI_BTN_BORDER = Color.parseColor("#6F9F90")
+
+    fun color(hex: String?): Int = try {
+        Color.parseColor(hex)
+    } catch (_: Exception) {
+        PRIMARY
+    }
+
+    private val fonts = HashMap<String, Typeface?>()
+    fun font(weight: String): Typeface? = fonts.getOrPut(weight) {
+        val id = when (weight) {
+            "bold" -> R.font.plus_jakarta_sans_bold
+            "semi" -> R.font.plus_jakarta_sans_semibold
+            else -> R.font.plus_jakarta_sans_regular
+        }
+        ResourcesCompat.getFont(ctx, id)
+    }
+
+    // ---------- drawables ----------
+    fun shape(bg: Int, radiusDp: Float = 0f, stroke: Int? = null, strokeDp: Float = 1f): GradientDrawable {
+        val d = GradientDrawable()
+        d.shape = GradientDrawable.RECTANGLE
+        d.setColor(bg)
+        d.cornerRadius = dpf(radiusDp)
+        if (stroke != null) d.setStroke(dp(strokeDp).coerceAtLeast(1), stroke)
+        return d
+    }
+
+    fun topRounded(bg: Int, radiusDp: Float = 28f): GradientDrawable {
+        val r = dpf(radiusDp)
+        val d = GradientDrawable()
+        d.shape = GradientDrawable.RECTANGLE
+        d.setColor(bg)
+        d.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        return d
+    }
+
+    fun bottomRounded(bg: Int, radiusDp: Float = 28f, stroke: Int? = null, strokeDp: Float = 1f): GradientDrawable {
+        val r = dpf(radiusDp)
+        val d = GradientDrawable()
+        d.shape = GradientDrawable.RECTANGLE
+        d.setColor(bg)
+        d.cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+        if (stroke != null) d.setStroke(dp(strokeDp).coerceAtLeast(1), stroke)
+        return d
+    }
+
+    fun pressable(content: Drawable, rippleColor: Int = 0x1F005541): Drawable =
+        RippleDrawable(ColorStateList.valueOf(rippleColor), content, null)
+
+    fun rect(bg: Int, radiusDp: Float = 0f, stroke: Int? = null, strokeDp: Float = 1f, ripple: Boolean = false): Drawable {
+        val d = shape(bg, radiusDp, stroke, strokeDp)
+        return if (ripple) pressable(d) else d
+    }
+
+    fun circleBg(bg: Int, sizeDp: Int, stroke: Int? = null, strokeDp: Float = 1f, rippleColor: Int? = 0x1F005541): Drawable {
+        val d = GradientDrawable()
+        d.shape = GradientDrawable.OVAL
+        d.setColor(bg)
+        if (stroke != null) d.setStroke(dp(strokeDp).coerceAtLeast(1), stroke)
+        return if (rippleColor != null) pressable(d, rippleColor) else d
+    }
+
+    private fun inputBg(radiusDp: Float): Drawable {
+        val focused = shape(WHITE, radiusDp, PRIMARY, 1.5f)
+        val normal = shape(WHITE, radiusDp, LINE, 1f)
+        val states = StateListDrawable()
+        states.addState(intArrayOf(android.R.attr.state_focused), focused)
+        states.addState(intArrayOf(), normal)
+        return states
+    }
+
+    // ---------- layout params ----------
+    fun lp(w: Int, h: Int, weight: Float = 0f, gravity: Int = -1, ml: Int = 0, mt: Int = 0, mr: Int = 0, mb: Int = 0): LinearLayout.LayoutParams {
+        val p = LinearLayout.LayoutParams(w, h, weight)
+        if (gravity != -1) p.gravity = gravity
+        p.setMargins(dp(ml), dp(mt), dp(mr), dp(mb))
+        return p
+    }
+
+    fun flp(w: Int, h: Int, gravity: Int = -1, ml: Int = 0, mt: Int = 0, mr: Int = 0, mb: Int = 0): FrameLayout.LayoutParams {
+        val p = FrameLayout.LayoutParams(w, h)
+        if (gravity != -1) p.gravity = gravity
+        p.setMargins(dp(ml), dp(mt), dp(mr), dp(mb))
+        return p
+    }
+
+    fun spacer(hDp: Int): View = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(1, dp(hDp)) }
+
+    // ---------- containers ----------
+    fun column(bg: Int? = null, padH: Int = 0, padV: Int = 0, radiusDp: Float = 0f): LinearLayout {
+        val l = LinearLayout(ctx)
+        l.orientation = LinearLayout.VERTICAL
+        if (bg != null) l.background = shape(bg, radiusDp)
+        val h = dp(padH)
+        val v = dp(padV)
+        l.setPadding(h, v, h, v)
+        return l
+    }
+
+    fun row(gravity: Int = Gravity.CENTER_VERTICAL, bg: Int? = null, padH: Int = 0, padV: Int = 0, radiusDp: Float = 0f): LinearLayout {
+        val l = LinearLayout(ctx)
+        l.orientation = LinearLayout.HORIZONTAL
+        l.gravity = gravity
+        if (bg != null) l.background = shape(bg, radiusDp)
+        val h = dp(padH)
+        val v = dp(padV)
+        l.setPadding(h, v, h, v)
+        return l
+    }
+
+    /** Vertical card filled with a two/three stop gradient. */
+    fun gradientCard(
+        colors: IntArray,
+        radiusDp: Float = 22f,
+        padH: Int = 18,
+        padV: Int = 18,
+        orientation: GradientDrawable.Orientation = GradientDrawable.Orientation.TL_BR,
+        ripple: Boolean = false,
+    ): LinearLayout {
+        val l = LinearLayout(ctx)
+        l.orientation = LinearLayout.VERTICAL
+        val d = GradientDrawable(orientation, colors)
+        d.cornerRadius = dpf(radiusDp)
+        l.background = if (ripple) pressable(d) else d
+        l.setPadding(dp(padH), dp(padV), dp(padH), dp(padV))
+        l.clipToOutline = true
+        return l
+    }
+
+    /** Mixes a colour toward white (amount = share of white, 0..1). */
+    fun tintBg(color: Int, amount: Float = 0.86f): Int {
+        val a = amount.coerceIn(0f, 1f)
+        val r = (Color.red(color) * (1 - a) + 255 * a).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * (1 - a) + 255 * a).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * (1 - a) + 255 * a).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
+    /** Mixes a colour toward black by [factor] (0..1). */
+    fun darken(color: Int, factor: Float): Int {
+        val r = (Color.red(color) * (1f - factor)).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * (1f - factor)).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * (1f - factor)).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
+    /** Spannable helper: appends [boldText] in bold (optionally different colour) to [prefix]. */
+    fun styled(prefix: String, boldText: String, sizeSp: Float, baseColor: Int, boldColor: Int = baseColor): android.text.SpannableString {
+        val span = android.text.SpannableString(prefix + boldText)
+        span.setSpan(android.text.style.StyleSpan(Typeface.BOLD), prefix.length, span.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        span.setSpan(android.text.style.ForegroundColorSpan(boldColor), prefix.length, span.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        span.setSpan(android.text.style.AbsoluteSizeSpan(dp(sizeSp), false), 0, span.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return span
+    }
+
+    fun card(radiusDp: Float = 20f, bg: Int = WHITE, padH: Int = 16, padV: Int = 16, stroke: Int? = null, elevationDp: Float = 0f): LinearLayout {
+        val l = column(bg, padH, padV, radiusDp)
+        if (stroke != null) l.background = shape(bg, radiusDp, stroke, 1f)
+        if (elevationDp > 0f) l.elevation = dpf(elevationDp)
+        return l
+    }
+
+    fun scroll(content: View, bottomPadDp: Int = 150, hPadDp: Int = 0, topPadDp: Int = 0): ScrollView {
+        val s = ScrollView(ctx)
+        s.isFillViewport = true
+        s.clipToPadding = false
+        s.overScrollMode = View.OVER_SCROLL_NEVER
+        s.isVerticalScrollBarEnabled = false
+        content.layoutParams = ViewGroup.LayoutParams(MATCH, WRAP)
+        s.addView(content)
+        s.setPadding(dp(hPadDp), dp(topPadDp), dp(hPadDp), dp(bottomPadDp))
+        return s
+    }
+
+    fun rootScroll(minTopPadDp: Int = 20, bottomPadDp: Int = 150): Pair<ScrollView, LinearLayout> {
+        val col = column()
+        val scroll = ScrollView(ctx)
+        scroll.isFillViewport = true
+        scroll.clipToPadding = false
+        scroll.overScrollMode = View.OVER_SCROLL_NEVER
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
+        scroll.setPadding(0, dp(minTopPadDp), 0, dp(bottomPadDp))
+        return Pair(scroll, col)
+    }
+
+    // ---------- text ----------
+    fun text(
+        t: CharSequence,
+        size: Float = 14f,
+        color: Int = INK,
+        weight: String = "regular",
+        gravity: Int = Gravity.START,
+        lineMult: Float = 1.15f,
+        spacing: Float = 0f,
+        maxLines: Int = Int.MAX_VALUE,
+    ): TextView {
+        val tv = TextView(ctx)
+        tv.text = t
+        tv.textSize = size
+        tv.setTextColor(color)
+        tv.typeface = font(weight)
+        tv.includeFontPadding = false
+        tv.gravity = gravity
+        tv.setLineSpacing(0f, lineMult)
+        if (spacing != 0f) tv.letterSpacing = spacing
+        if (maxLines != Int.MAX_VALUE) {
+            tv.maxLines = maxLines
+            tv.ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        return tv
+    }
+
+    fun label(t: String, color: Int = PRIMARY, size: Float = 11f): TextView =
+        text(t, size, color, "bold", spacing = 0.09f)
+
+    fun sectionTitle(t: String, action: String? = null, onAction: (() -> Unit)? = null): LinearLayout {
+        val r = row()
+        r.add(text(t, 19f, INK, "bold"), 0, WRAP, 1f)
+        if (action != null) {
+            val a = text("$action ›", 13f, PRIMARY, "semi")
+            a.setPadding(dp(8), dp(4), 0, dp(4))
+            if (onAction != null) {
+                a.isClickable = true
+                a.setOnClickListener { onAction() }
+            }
+            r.add(a)
+        }
+        return r
+    }
+
+    // ---------- buttons ----------
+    fun btn(
+        t: String,
+        bg: Int = PRIMARY,
+        fg: Int = WHITE,
+        radiusDp: Float = 14f,
+        heightDp: Int = 50,
+        size: Float = 14f,
+        weight: String = "bold",
+        border: Int? = null,
+        padH: Int = 16,
+        align: Int = Gravity.CENTER,
+        rippleColor: Int? = null,
+    ): TextView {
+        val tv = text(t, size, fg, weight, align, maxLines = 2)
+        tv.gravity = align or Gravity.CENTER_VERTICAL
+        tv.minHeight = dp(heightDp)
+        tv.setPadding(dp(padH), dp(10), dp(padH), dp(10))
+        tv.isClickable = true
+        tv.isFocusable = true
+        tv.background = rect(bg, radiusDp, border, 1.2f, ripple = true).also {
+            if (rippleColor != null && it is RippleDrawable) it.setColor(ColorStateList.valueOf(rippleColor))
+        }
+        return tv
+    }
+
+    fun btnPrimary(t: String, heightDp: Int = 50, onClick: () -> Unit = {}): TextView = btn(t, heightDp = heightDp).apply {
+        setOnClickListener { onClick() }
+    }
+
+    fun btnSoft(t: String, heightDp: Int = 50, onClick: () -> Unit = {}): TextView = btn(t, SOFT, PRIMARY, heightDp = heightDp).apply {
+        setOnClickListener { onClick() }
+    }
+
+    fun btnOutline(t: String, heightDp: Int = 50, fg: Int = INK, onClick: () -> Unit = {}): TextView =
+        btn(t, WHITE, fg, heightDp = heightDp, border = LINE).apply { setOnClickListener { onClick() } }
+
+    fun btnDanger(t: String, heightDp: Int = 50, onClick: () -> Unit = {}): TextView = btn(t, DANGER, WHITE, heightDp = heightDp).apply {
+        setOnClickListener { onClick() }
+    }
+
+    fun btnAi(t: String, onClick: () -> Unit = {}): TextView =
+        btn(t, AI_BTN, PRIMARY, heightDp = 46, size = 13f, weight = "semi", border = AI_BTN_BORDER).apply {
+            setOnClickListener { onClick() }
+            letterSpacing = 0f
+        }
+
+    // ---------- icons ----------
+    fun icon(resId: Int, sizeDp: Int, tint: Int? = null): ImageView {
+        val iv = ImageView(ctx)
+        iv.setImageResource(resId)
+        iv.scaleType = ImageView.ScaleType.FIT_CENTER
+        if (tint != null) iv.imageTintList = ColorStateList.valueOf(tint)
+        iv.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        return iv
+    }
+
+    fun iconTile(resId: Int, bg: Int, tint: Int = PRIMARY, sizeDp: Int = 40, radiusDp: Float = 12f, iconDp: Int = 20): FrameLayout {
+        val f = FrameLayout(ctx)
+        f.background = shape(bg, radiusDp)
+        val iv = icon(resId, iconDp, tint)
+        f.addView(iv, FrameLayout.LayoutParams(dp(iconDp), dp(iconDp), Gravity.CENTER))
+        f.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        return f
+    }
+
+    fun circleButton(resId: Int, sizeDp: Int = 40, bg: Int = WHITE, tint: Int = INK, stroke: Int? = null, onClick: (() -> Unit)? = null): FrameLayout {
+        val f = FrameLayout(ctx)
+        f.background = circleBg(bg, sizeDp, stroke, 1.2f)
+        if (stroke == null) f.elevation = dpf(1.5f)
+        val iv = icon(resId, 20, tint)
+        f.addView(iv, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        f.layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        if (onClick != null) {
+            f.isClickable = true
+            f.setOnClickListener { onClick() }
+        }
+        return f
+    }
+
+    // ---------- inputs ----------
+    inner class InputBox(val root: View, val edit: EditText) {
+        val text: String get() = edit.text.toString().trim()
+        fun setText(v: String) {
+            edit.setText(v)
+            edit.setSelection(edit.text.length)
+        }
+        fun setError(on: Boolean) {
+            if (root === edit) edit.background = if (on) shape(WHITE, 14f, DANGER, 1.5f) else inputBg(14f)
+        }
+    }
+
+    fun plainEdit(hint: String, value: String = "", numeric: Boolean = false, singleLine: Boolean = true, minHeightDp: Int = 50, onText: ((String) -> Unit)? = null): EditText {
+        val e = EditText(ctx)
+        e.hint = hint
+        e.setText(value)
+        e.textSize = 14f
+        e.setTextColor(INK)
+        e.setHintTextColor(MUTED)
+        e.typeface = font("regular")
+        e.includeFontPadding = false
+        e.background = inputBg(14f)
+        e.setPadding(dp(16), 0, dp(16), 0)
+        e.gravity = Gravity.CENTER_VERTICAL
+        e.isSingleLine = singleLine
+        e.inputType = when {
+            numeric -> InputType.TYPE_CLASS_NUMBER
+            singleLine -> InputType.TYPE_CLASS_TEXT
+            else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        if (singleLine) e.maxLines = 1
+        // Must come after setSingleLine/inputType: those reset TextView's min-height mode to lines.
+        e.minHeight = dp(minHeightDp)
+        if (numeric) e.filters = arrayOf(InputFilter.LengthFilter(15))
+        if (onText != null) {
+            e.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { onText(s?.toString().orEmpty()) }
+            })
+        }
+        return e
+    }
+
+    fun field(hint: String, value: String = "", numeric: Boolean = false, onText: ((String) -> Unit)? = null): InputBox {
+        val e = plainEdit(hint, value, numeric, onText = onText)
+        return InputBox(e, e)
+    }
+
+    /** White rounded amount box with a "Rp" prefix and a numeric EditText. */
+    fun amountField(initial: String = "", big: Boolean = false, onText: ((String) -> Unit)? = null): InputBox {
+        val row = row(Gravity.CENTER_VERTICAL, WHITE, 16, 0, 14f)
+        row.background = inputBg(14f)
+        row.minimumHeight = dp(if (big) 64 else 50)
+        val prefix = text("Rp", if (big) 24f else 14f, if (big) INK else MUTED, if (big) "bold" else "regular")
+        row.add(prefix, WRAP, WRAP, 0f, Gravity.CENTER_VERTICAL, mr = if (big) 4 else 6)
+        val e = EditText(ctx)
+        e.hint = if (big) "0" else "0"
+        if (initial.isNotEmpty()) e.setText(initial)
+        e.textSize = if (big) 24f else 14f
+        e.setTextColor(INK)
+        e.setHintTextColor(if (big) MUTED else MUTED)
+        e.typeface = font(if (big) "bold" else "regular")
+        e.includeFontPadding = false
+        e.background = null
+        e.setPadding(0, 0, 0, 0)
+        e.gravity = Gravity.CENTER_VERTICAL
+        e.isSingleLine = true
+        e.maxLines = 1
+        e.inputType = InputType.TYPE_CLASS_NUMBER
+        e.filters = arrayOf(InputFilter.LengthFilter(15))
+        if (big) e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+        if (onText != null) {
+            e.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { onText(s?.toString().orEmpty()) }
+            })
+        }
+        row.add(e, 0, WRAP, 1f, Gravity.CENTER_VERTICAL)
+        return InputBox(row, e)
+    }
+
+    fun fieldLabel(t: String, trailing: String? = null): LinearLayout {
+        val r = row()
+        r.add(text(t, 12f, INK, "semi"), 0, WRAP, 1f)
+        if (trailing != null) r.add(text(trailing, 12f, MUTED, "regular"))
+        return r
+    }
+
+    inner class PickerField(val root: LinearLayout) {
+        val valueView: TextView = text("", 14f, MUTED, "regular", maxLines = 1)
+        var options: List<Pair<String, String>> = emptyList()
+        var selectedKey: String? = null
+        var selectedLabel: String? = null
+        var placeholder: String = ""
+        var title: String = ""
+        var onPick: ((String, String) -> Unit)? = null
+
+        fun setOptions(opts: List<Pair<String, String>>, selectFirst: Boolean = true) {
+            options = opts
+            if (selectFirst && opts.isNotEmpty() && opts.none { it.first == selectedKey }) {
+                selectedKey = opts.first().first
+                selectedLabel = opts.first().second
+                render()
+            } else if (selectedKey != null) {
+                val match = opts.firstOrNull { it.first == selectedKey }
+                if (match != null) {
+                    selectedLabel = match.second
+                    render()
+                }
+            }
+        }
+
+        fun select(key: String?, label: String?) {
+            selectedKey = key
+            selectedLabel = label
+            render()
+        }
+
+        fun setHint(text: String) {
+            placeholder = text
+            if (selectedKey == null) render()
+        }
+
+        private fun render() {
+            val lbl = selectedLabel
+            valueView.text = lbl ?: placeholder
+            valueView.setTextColor(if (lbl != null) INK else MUTED)
+        }
+
+        fun showPicker() {
+            if (options.isEmpty()) {
+                toast("Belum ada pilihan tersedia")
+                return
+            }
+            val labels = options.map { it.second }.toTypedArray()
+            val checked = options.indexOfFirst { it.first == selectedKey }
+            AlertDialog.Builder(ctx)
+                .setTitle(title.ifBlank { placeholder })
+                .setSingleChoiceItems(labels, checked) { dialog, which ->
+                    val pick = options[which]
+                    select(pick.first, pick.second)
+                    onPick?.invoke(pick.first, pick.second)
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Batal", null)
+                .show()
+        }
+    }
+
+    fun picker(placeholder: String, title: String = "", onPick: ((String, String) -> Unit)? = null, initialKey: String? = null, initialLabel: String? = null): PickerField {
+        val root = row(Gravity.CENTER_VERTICAL, WHITE, 16, 0, 14f)
+        root.background = inputBg(14f)
+        root.minimumHeight = dp(50)
+        root.isClickable = true
+        root.isFocusable = true
+        val p = PickerField(root)
+        p.placeholder = placeholder
+        p.title = title
+        p.onPick = onPick
+        p.valueView.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+        p.valueView.ellipsize = android.text.TextUtils.TruncateAt.END
+        root.addView(p.valueView)
+        val chev = icon(R.drawable.ic_chevron_down, 18, PRIMARY)
+        root.addView(chev, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+        if (initialKey != null) {
+            p.selectedKey = initialKey
+            p.selectedLabel = initialLabel
+        }
+        p.setHint(placeholder)
+        root.setOnClickListener { p.showPicker() }
+        return p
+    }
+
+    /** Date picker field showing the formatted date and opening a native date picker. */
+    inner class DateField(val root: LinearLayout, private val title: String, initial: LocalDate = LocalDate.now(), private val onChange: ((LocalDate) -> Unit)? = null) {
+        var date: LocalDate = initial
+        val valueView: TextView = text("", 14f, INK, "regular")
+
+        init {
+            root.background = inputBg(14f)
+            root.minimumHeight = dp(50)
+            root.isClickable = true
+            valueView.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+            root.addView(valueView)
+            root.addView(icon(R.drawable.ic_chevron_down, 18, PRIMARY), LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+            render()
+            root.setOnClickListener {
+                DatePickerDialog(ctx, { _, y, m, d ->
+                    date = LocalDate.of(y, m + 1, d)
+                    render()
+                    onChange?.invoke(date)
+                }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+            }
+        }
+
+        private fun render() {
+            valueView.text = Ui.formatDate(date, "dd MMMM yyyy")
+        }
+    }
+
+    fun dateField(initial: LocalDate = LocalDate.now(), onChange: ((LocalDate) -> Unit)? = null): DateField =
+        DateField(row(Gravity.CENTER_VERTICAL, WHITE, 16, 0, 14f), "", initial, onChange)
+
+    // ---------- chips / toggles ----------
+    fun chip(t: String, selected: Boolean, dark: Boolean = true, onClick: (() -> Unit)? = null): TextView {
+        val bg: Int
+        val fg: Int
+        val stroke: Int?
+        if (selected) {
+            if (dark) {
+                bg = PRIMARY; fg = WHITE; stroke = null
+            } else {
+                bg = SOFT_STRONG; fg = INK; stroke = null
+            }
+        } else {
+            bg = WHITE; fg = INK; stroke = LINE
+        }
+        val tv = text(t, 12.5f, fg, "semi", Gravity.CENTER, maxLines = 1)
+        tv.gravity = Gravity.CENTER
+        tv.minHeight = dp(36)
+        tv.setPadding(dp(14), dp(7), dp(14), dp(7))
+        tv.background = rect(bg, 12f, stroke, 1f, ripple = true)
+        if (onClick != null) {
+            tv.isClickable = true
+            tv.setOnClickListener { onClick() }
+        }
+        return tv
+    }
+
+    fun progress(value: Float, color: Int = PRIMARY, track: Int = PROGRESS_TRACK): ProgressView =
+        ProgressView(ctx).apply {
+            progress = value
+            fillColor = color
+            trackColor = track
+        }
+
+    fun toggle(checked: Boolean, onChange: (Boolean) -> Unit): ToggleView =
+        ToggleView(ctx).apply {
+            isChecked = checked
+            onChanged = onChange
+        }
+
+    fun segmentChip(t: String, selected: Boolean, onClick: () -> Unit): TextView {
+        val tv = text(t, 13f, if (selected) INK else MUTED, "semi", Gravity.CENTER, maxLines = 1)
+        tv.gravity = Gravity.CENTER
+        tv.minHeight = dp(44)
+        tv.background = rect(if (selected) SOFT_STRONG else WHITE, 13f, if (selected) null else LINE, 1f, ripple = true)
+        tv.isClickable = true
+        tv.setOnClickListener { onClick() }
+        return tv
+    }
+
+    // ---------- dialogs ----------
+    fun alert(title: String, message: String, positive: String = "Tutup", onPositive: (() -> Unit)? = null) {
+        AlertDialog.Builder(ctx)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(positive) { _, _ -> onPositive?.invoke() }
+            .show()
+    }
+
+    fun confirm(title: String, message: String, positive: String, negative: String = "Batal", onYes: () -> Unit) {
+        AlertDialog.Builder(ctx)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(positive) { _, _ -> onYes() }
+            .setNegativeButton(negative, null)
+            .show()
+    }
+
+    fun toast(message: String) {
+        Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
+    }
+
+    inner class Sheet(val dialog: Dialog, val content: LinearLayout, val scroll: ScrollView) {
+        fun show() {
+            dialog.show()
+            dialog.window?.setLayout(MATCH, WRAP)
+        }
+        fun dismiss() {
+            dialog.dismiss()
+        }
+    }
+
+    fun bottomSheet(bg: Int = BG, onDismiss: (() -> Unit)? = null): Sheet {
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val root = FrameLayout(ctx)
+        val col = column(bg, 0, 0, 0f)
+        col.background = topRounded(bg, 28f)
+        col.setPadding(0, dp(10), 0, 0)
+        val handleRow = row(Gravity.CENTER)
+        val handle = View(ctx)
+        handle.background = shape(0xFFCBD8D0.toInt(), 3f)
+        handleRow.addView(handle, LinearLayout.LayoutParams(dp(40), dp(4)))
+        col.addView(handleRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+        val content = column()
+        val scroll = ScrollView(ctx)
+        scroll.isFillViewport = false
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.overScrollMode = View.OVER_SCROLL_NEVER
+        scroll.addView(content, ViewGroup.LayoutParams(MATCH, WRAP))
+        col.addView(scroll, LinearLayout.LayoutParams(MATCH, WRAP))
+        root.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
+        dialog.setContentView(root)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+            setDimAmount(0.45f)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
+        return Sheet(dialog, content, scroll)
+    }
+}
+
+/** iOS-style switch drawn by hand (track pill + white thumb). */
+class ToggleView(context: Context) : View(context) {
+    var isChecked: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var onChanged: ((Boolean) -> Unit)? = null
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val onColor = Color.parseColor("#005541")
+    private val offColor = Color.parseColor("#C9D5CD")
+    private val density = resources.displayMetrics.density
+
+    init {
+        isClickable = true
+        isFocusable = true
+        setOnClickListener {
+            isChecked = !isChecked
+            onChanged?.invoke(isChecked)
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension((48 * density).toInt(), (28 * density).toInt())
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        trackPaint.color = if (isChecked) onColor else offColor
+        canvas.drawRoundRect(RectF(0f, 0f, w, h), h / 2, h / 2, trackPaint)
+        val r = h / 2 - 3 * density
+        val cx = if (isChecked) w - h / 2 else h / 2
+        canvas.drawCircle(cx, h / 2, r, thumbPaint)
+    }
+}
+
+/** Rounded linear progress bar. */
+class ProgressView(context: Context) : View(context) {
+    var progress: Float = 0f
+        set(value) {
+            field = value.coerceIn(0f, 100f)
+            invalidate()
+        }
+    var fillColor: Int = Color.parseColor("#005541")
+    var trackColor: Int = Color.parseColor("#E3EDE4")
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val density = resources.displayMetrics.density
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        setMeasuredDimension(w, (6 * density).toInt())
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val h = height.toFloat()
+        val r = h / 2
+        paint.color = trackColor
+        canvas.drawRoundRect(RectF(0f, 0f, width.toFloat(), h), r, r, paint)
+        val fw = width * (progress / 100f)
+        if (fw > 0f) {
+            paint.color = fillColor
+            val drawW = fw.coerceAtLeast(h)
+            canvas.drawRoundRect(RectF(0f, 0f, drawW.coerceAtMost(width.toFloat()), h), r, r, paint)
+        }
+    }
+}
+
+/** Circular progress ring used on the savings goal detail hero. */
+class RingProgressView(context: Context) : View(context) {
+    var progress: Float = 0f
+        set(value) {
+            field = value.coerceIn(0f, 100f)
+            invalidate()
+        }
+    var ringColor: Int = Color.parseColor("#D9F7A0")
+    var trackColor: Int = Color.parseColor("#1F4A3E")
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val density = resources.displayMetrics.density
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension((84 * density).toInt(), (84 * density).toInt())
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val stroke = 9 * density
+        paint.strokeWidth = stroke
+        val inset = stroke / 2 + 2 * density
+        val oval = RectF(inset, inset, width - inset, height - inset)
+        paint.color = trackColor
+        canvas.drawArc(oval, -90f, 360f, false, paint)
+        paint.color = ringColor
+        canvas.drawArc(oval, -90f, 360f * (progress / 100f), false, paint)
+    }
+}
+
+/** Simple line/area sparkline chart; points are values in any numeric range. */
+class SparklineView(context: Context) : View(context) {
+    var values: List<Float> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var lineColor: Int = Color.parseColor("#D9F7A0")
+    var fillArea: Boolean = false
+    var showDots: Boolean = false
+    var strokeDp: Float = 2f
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val density = resources.displayMetrics.density
+    private val path = Path()
+    private val fillPath = Path()
+
+    override fun onDraw(canvas: Canvas) {
+        val vals = values
+        if (vals.size < 2) return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val pad = strokeDp * density
+        val minV = vals.minOrNull() ?: 0f
+        val maxV = vals.maxOrNull() ?: 1f
+        val range = (maxV - minV).takeIf { it > 0f } ?: 1f
+        val stepX = w / (vals.size - 1)
+        path.reset()
+        fillPath.reset()
+        for ((i, v) in vals.withIndex()) {
+            val x = i * stepX
+            val y = h - pad - ((v - minV) / range) * (h - pad * 2)
+            if (i == 0) {
+                path.moveTo(x, y)
+                fillPath.moveTo(x, h)
+                fillPath.lineTo(x, y)
+            } else {
+                path.lineTo(x, y)
+                fillPath.lineTo(x, y)
+            }
+        }
+        if (fillArea) {
+            fillPath.lineTo(w, h)
+            fillPath.close()
+            fillPaint.shader = LinearGradient(0f, 0f, 0f, h, (lineColor and 0x00FFFFFF) or 0x66000000, (lineColor and 0x00FFFFFF) or 0x05000000, Shader.TileMode.CLAMP)
+            canvas.drawPath(fillPath, fillPaint)
+        }
+        linePaint.color = lineColor
+        linePaint.strokeWidth = strokeDp * density
+        canvas.drawPath(path, linePaint)
+        if (showDots) {
+            dotPaint.color = lineColor
+            for ((i, v) in vals.withIndex()) {
+                val x = i * stepX
+                val y = h - pad - ((v - minV) / range) * (h - pad * 2)
+                canvas.drawCircle(x, y, 2.5f * density, dotPaint)
+            }
+        }
+    }
+}
+
+/** Draws rounded cards with faint concentric rings (wallet / hero card decoration). */
+class RingDecorView(context: Context) : View(context) {
+    var ringColor: Int = 0x1FFFFFFF
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * resources.displayMetrics.density }
+    override fun onDraw(canvas: Canvas) {
+        paint.color = ringColor
+        val cx = width * 0.92f
+        val cy = height * 0.05f
+        for (i in 1..4) {
+            val r = width * 0.26f * i
+            canvas.drawCircle(cx, cy, r, paint)
+        }
+    }
+}

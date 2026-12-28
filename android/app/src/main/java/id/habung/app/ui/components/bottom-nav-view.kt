@@ -2,46 +2,50 @@ package id.habung.app.ui.components
 
 import android.content.Context
 import android.util.AttributeSet
-import android.view.Gravity
 import android.view.LayoutInflater
-import android.widget.Button
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import id.habung.app.R
+import id.habung.app.databinding.ComponentBottomNavBinding
 
 /**
- * Reusable bottom navigation component (layout: res/layout/component_bottom_nav.xml).
- * Tabs: Beranda, Aktivitas, +, Kelola, Profil. The host handles navigation and
+ * Floating pill bottom navigation (layout: res/layout/component_bottom_nav.xml).
+ * Tabs: Beranda, Aktivitas, +, Kelola, Profile. The host handles navigation and
  * tells this component which tab is active.
  */
 class BottomNavView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-) : LinearLayout(context, attrs) {
+) : FrameLayout(context, attrs) {
     var onTabSelected: ((String) -> Unit)? = null
 
-    private val tabButtons: Map<String, Button>
+    private val binding: ComponentBottomNavBinding
+    private val items: Map<String, View>
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER
-        val vertical = (4 * resources.displayMetrics.density).toInt()
-        setPadding(0, vertical, 0, vertical)
-        LayoutInflater.from(context).inflate(R.layout.component_bottom_nav, this, true)
-        tabButtons = mapOf(
-            "home" to findViewById<Button>(R.id.navHome),
-            "activity" to findViewById<Button>(R.id.navActivity),
-            "add" to findViewById<Button>(R.id.navAdd),
-            "manage" to findViewById<Button>(R.id.navManage),
-            "profile" to findViewById<Button>(R.id.navProfile),
+        clipChildren = false
+        clipToPadding = false
+        binding = ComponentBottomNavBinding.inflate(LayoutInflater.from(context), this)
+        items = mapOf(
+            "home" to binding.navHome,
+            "activity" to binding.navActivity,
+            "manage" to binding.navManage,
+            "profile" to binding.navProfile,
         )
-        tabButtons.forEach { (tab, button) ->
-            button.setOnClickListener { onTabSelected?.invoke(tab) }
+        items.forEach { (key, view) ->
+            view.setOnClickListener { onTabSelected?.invoke(key) }
         }
+        binding.navAddButton.setOnClickListener { onTabSelected?.invoke("add") }
     }
 
     fun setActiveTab(tab: String) {
-        tabButtons.forEach { (key, button) ->
-            button.isSelected = key == tab
-        }
+        items.forEach { (key, view) -> view.isSelected = key == tab }
     }
+
+    fun setAddOnClickListener(listener: () -> Unit) {
+        binding.navAddButton.setOnClickListener { listener() }
+    }
+
+    /** Kept for the host's hide/show convenience. */
+    fun pill(): LinearLayout = binding.navPill
 }

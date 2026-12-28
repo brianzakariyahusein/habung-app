@@ -1,28 +1,165 @@
 <?xml version="1.0" encoding="utf-8"?>
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <Button
-        android:id="@+id/navHome"
-        style="@style/Widget.Habung.Button.Nav"
-        android:text="@string/nav_home" />
+    <LinearLayout
+        android:id="@+id/navPill"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="12dp"
+        android:background="@drawable/bg_nav_pill"
+        android:baselineAligned="false"
+        android:elevation="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-    <Button
-        android:id="@+id/navActivity"
-        style="@style/Widget.Habung.Button.Nav"
-        android:text="@string/nav_activity" />
+        <LinearLayout
+            android:id="@+id/navHome"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nav_item"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
 
-    <Button
-        android:id="@+id/navAdd"
-        style="@style/Widget.Habung.Button.Nav"
-        android:text="@string/nav_add" />
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_home"
+                android:tint="@color/habung_nav_text" />
 
-    <Button
-        android:id="@+id/navManage"
-        style="@style/Widget.Habung.Button.Nav"
-        android:text="@string/nav_manage" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:duplicateParentState="true"
+                android:fontFamily="@font/plus_jakarta_sans_semibold"
+                android:includeFontPadding="false"
+                android:text="@string/nav_home"
+                android:textColor="@color/habung_nav_text"
+                android:textSize="10.5sp" />
+        </LinearLayout>
 
-    <Button
-        android:id="@+id/navProfile"
-        style="@style/Widget.Habung.Button.Nav"
-        android:text="@string/nav_profile" />
+        <LinearLayout
+            android:id="@+id/navActivity"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nav_item"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_activity"
+                android:tint="@color/habung_nav_text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:duplicateParentState="true"
+                android:fontFamily="@font/plus_jakarta_sans_semibold"
+                android:includeFontPadding="false"
+                android:text="@string/nav_activity"
+                android:textColor="@color/habung_nav_text"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <Space
+            android:layout_width="56dp"
+            android:layout_height="1dp" />
+
+        <LinearLayout
+            android:id="@+id/navManage"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nav_item"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_grid"
+                android:tint="@color/habung_nav_text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:duplicateParentState="true"
+                android:fontFamily="@font/plus_jakarta_sans_semibold"
+                android:includeFontPadding="false"
+                android:text="@string/nav_manage"
+                android:textColor="@color/habung_nav_text"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/navProfile"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_nav_item"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:duplicateParentState="true"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_nav_person"
+                android:tint="@color/habung_nav_text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:duplicateParentState="true"
+                android:fontFamily="@font/plus_jakarta_sans_semibold"
+                android:includeFontPadding="false"
+                android:text="@string/nav_profile"
+                android:textColor="@color/habung_nav_text"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/navAddButton"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:layout_gravity="top|center_horizontal"
+        android:background="@drawable/bg_nav_add"
+        android:clickable="true"
+        android:elevation="12dp"
+        android:focusable="true">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:contentDescription="@string/nav_add"
+            android:src="@drawable/ic_plus"
+            android:tint="@android:color/white" />
+    </FrameLayout>
 </merge>

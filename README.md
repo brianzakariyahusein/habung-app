@@ -29,13 +29,9 @@ Requirements: Android 8.0+ (minSdk 26), internet connection, and the Habung app.
    ```
    Or copy the APK to your phone and open it.
 
-2. **Open the app and confirm the backend.** The login screen should show:
-   ```text
-   Backend: https://habung-api.vercel.app/v1
-   ```
-   If not, tap the **URL** button in the top-right and enter that URL.
+2. **Open the app.** A short Habung splash screen appears, then the login screen (email/phone number + password). The APK is built with backend `https://habung-api.vercel.app/v1`. To point it at another backend, long-press the Habung logo on the login or register screen and enter the URL.
 
-3. **Register or sign in.** The form is pre-filled with sample test data; you can tap **Daftar** directly, or replace it with your own email/phone number.
+3. **Register or sign in.** On the login screen, enter your email or phone number and password, then tap **Masuk**. New here? Tap **Daftar sekarang** to create an account (full name, email, phone number, password at least 8 characters). The **Google** buttons show a notice because Google Sign-In is not configured in this build.
 
 4. **Enable notification capture.**
    - Open the **Profil** (Profile) tab → **Capture & Gmail** section.
@@ -89,7 +85,7 @@ cd android
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. If a different URL was saved earlier via the **URL** button, that saved URL overrides the build default; change it via the URL button or clear app data.
+The APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. If a different URL was saved earlier from the auth screen (long-press the Habung logo), that saved URL overrides the build default; change it the same way or clear app data.
 
 ## Run the backend yourself (optional)
 

@@ -4,7 +4,8 @@ This module (`id.habung.app`) contains the non-production Android workspace:
 
 1. **Capture components** migrated from the `testing/harness-extract` spike (TDD Bagian 8.2, 8.3, 8.8).
 2. **A barebones test console UI** built from native Android Views + XML layouts + Fragments + ViewBinding.
-   The UI is intentionally plain (no Compose, no production design system); it is a structure and
+   The auth screens (splash, login, register) follow the Figma `Auth Page` design; the remaining pages
+   are intentionally plain (no Compose, no production design system) and serve as a structure and
    wiring reference for the frontend developer, not the final product UI. Production UI, Room cache,
    OCR, speech, reminders, and FCM remain deferred.
 
@@ -42,7 +43,8 @@ android/
 │       │   ├── capture-actions.kt          # Notification access, allowlist sync, test ingestion, Gmail
 │       │   └── debug-actions.kt            # Raw request dialog
 │       └── pages/
-│           ├── auth/auth-fragment.kt       # fragment_auth.xml
+│           ├── auth/splash-fragment.kt     # fragment_auth_splash.xml (brand splash, cold start)
+│           ├── auth/auth-fragment.kt       # fragment_auth.xml (login + register panels)
 │           ├── home/home-fragment.kt       # fragment_home.xml
 │           ├── activity/activity-fragment.kt
 │           ├── manage/manage-fragment.kt
@@ -51,8 +53,9 @@ android/
 ├── app/src/main/res/
 │   ├── layout/                             # activity_main, fragment_*, component_*, form_field_*, dialog_*
 │   ├── values/                             # colors.xml, dimens.xml, strings.xml, styles.xml, themes.xml
+│   ├── font/                               # Plus Jakarta Sans (Regular, SemiBold, Bold) for the auth screens
 │   ├── color/habung_nav_text.xml           # Selected/unselected nav text color selector
-│   └── drawable/                           # bg_card, bg_input, bg_output, bg_nav_item
+│   └── drawable/                           # bg_*, auth shapes, ic_leaf, ic_google_g, ic_eye, ic_habung_wordmark
 ├── app/build.gradle.kts                    # appcompat, fragment-ktx, WorkManager, viewBinding, BuildConfig.API_BASE_URL
 ├── build.gradle.kts
 ├── settings.gradle.kts
@@ -87,12 +90,16 @@ android/
 
 ## Test console UI
 
-- **Auth screen:** register or login against the backend, edit backend URL (`URL` button). The default
-  URL is baked into the APK from `habungApiBaseUrl` (`BuildConfig.API_BASE_URL`): set it to
+- **Auth screens (Figma `Auth Page` design):** cold start while logged out shows the brand splash for
+  ~1.5 s, then hands over to login; logout goes straight to login. Login and register share
+  `AuthFragment` (switch via the footer links; back from register returns to login) and post to
+  `/auth/login` and `/auth/register`, showing validation/API errors inline. Password fields have an
+  eye toggle. The **Google** buttons follow the design but only show a "not available" notice because
+  no Google Sign-In client is configured. Long-press the Habung logo to edit the backend URL. The
+  default URL is baked into the APK from `habungApiBaseUrl` (`BuildConfig.API_BASE_URL`): set it to
   `https://<project>.vercel.app/v1` before building the test/lomba APK; if unset it falls back to
-  `http://10.0.2.2:3000/v1` (Android emulator). A URL saved with the `URL` button overrides the build
-  default per install, and any saved URL is read dynamically by both the UI client and the capture
-  runtime.
+  `http://10.0.2.2:3000/v1` (Android emulator). A saved URL overrides the build default per install,
+  and any saved URL is read dynamically by both the UI client and the capture runtime.
 - **Bottom navigation:** Beranda, Aktivitas, `+`, Kelola, Profile; separate **Chat AI** button above
   the bottom bar.
 - **`+`:** Uang Masuk, Uang Keluar, Transfer Uang. Income/expense forms require selecting a category

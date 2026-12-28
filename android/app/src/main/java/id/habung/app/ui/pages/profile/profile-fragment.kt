@@ -1,126 +1,147 @@
 package id.habung.app.ui.pages.profile
 
-import android.os.Bundle
 import android.view.View
-import androidx.fragment.app.Fragment
-import id.habung.app.MainActivity
+import android.widget.FrameLayout
 import id.habung.app.R
-import id.habung.app.data.ApiClient
-import id.habung.app.databinding.FragmentProfileBinding
+import id.habung.app.ui.common.BasePageFragment
+import id.habung.app.ui.common.Chrome
+import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.Ui
+import id.habung.app.ui.common.WRAP
+import id.habung.app.ui.common.add
+import id.habung.app.ui.common.addView
 import org.json.JSONObject
 
-/** Profile & capture integration test page. Layout: res/layout/fragment_profile.xml. */
-class ProfileFragment : Fragment(R.layout.fragment_profile) {
-    private var _binding: FragmentProfileBinding? = null
-    private val binding get() = _binding!!
-    private val host get() = requireActivity() as MainActivity
-    private val api: ApiClient get() = host.api
+/** Profile tab from the Figma design: identity hero + account & preference groups. */
+class ProfileFragment : BasePageFragment() {
+    override fun chrome(): Chrome = Chrome.MAIN
+    override fun navTab(): String = "profile"
+    override fun buildView(root: android.widget.FrameLayout) {}
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        _binding = FragmentProfileBinding.bind(view)
-        val output = binding.profileOutput
-        binding.profileSummary.text =
-            "Sesi: ${host.session.userEmail() ?: "-"}\nUser id: ${host.session.userId() ?: "-"}\nBackend: ${host.session.baseUrl}"
+    private var lastMe: JSONObject? = null
+    private var loadingNow = false
 
-        binding.profileLoad.setOnClickListener { Ui.loadInto(output, api, "GET", "/users/me") { it.pretty() } }
-        binding.profilePreferences.setOnClickListener {
-            Ui.loadInto(output, api, "GET", "/users/me/preferences") { it.pretty() }
+    override fun reload() {
+        if (lastMe == null) {
+            val (scroll, col) = bareScroll(150, 18)
+            col.addView(k.spacer(16) as View)
+            col.addView(loadingView(), MATCH, WRAP)
+            attachRoot(scroll)
         }
-        binding.profileReminders.setOnClickListener {
-            Ui.loadInto(output, api, "GET", "/reminders/preferences") { it.pretty() }
-        }
-        binding.profileNotifications.setOnClickListener {
-            Ui.loadInto(output, api, "GET", "/notifications") { it.pretty() }
-        }
-        binding.profileReadAll.setOnClickListener {
-            Ui.loadInto(
-                output,
-                api,
-                "POST",
-                "/notifications/read-all",
-                JSONObject(),
-                idempotencyKey = ApiClient.newIdempotencyKey(),
-            ) { it.pretty() }
-        }
-
-        binding.profileNotificationAccess.setOnClickListener { host.captureActions.openNotificationAccessSettings() }
-        binding.profileSyncSources.setOnClickListener { host.captureActions.syncNotificationSources() }
-        binding.profileIngestionTest.setOnClickListener { host.captureActions.showIngestionTestDialog() }
-        binding.profileGmailConnect.setOnClickListener { host.captureActions.triggerGmailConnect() }
-        binding.profileGmailSync.setOnClickListener {
-            Ui.loadInto(
-                output,
-                api,
-                "POST",
-                "/integrations/gmail/sync",
-                JSONObject(),
-                idempotencyKey = ApiClient.newIdempotencyKey(),
-            ) { result ->
-                val json = result.jsonObject()
-                buildString {
-                    appendLine("Gmail sync: ${json.optString("status", "-")}")
-                    appendLine("Email dipindai: ${json.optInt("scannedMessages")}")
-                    appendLine("Transaksi baru: ${json.optInt("ingested")}")
-                    appendLine("Duplikat/merged: ${json.optInt("mergedOrDuplicate")}")
-                    appendLine("Ditolak (bukan transaksi): ${json.optInt("rejected")}")
-                    appendLine("Terakhir sync: ${json.optString("lastSyncAt", "-")}")
-                    if (json.optInt("scannedMessages") == 0) {
-                        appendLine()
-                        appendLine("Belum ada email dari domain bank/e-wallet yang didukung dalam 30 hari terakhir.")
-                    }
+        if (loadingNow) return
+        loadingNow = true
+        apiGet("/users/me") { res ->
+            loadingNow = false
+            if (res.ok) {
+                try {
+                    val json = res.jsonObject()
+                    lastMe = json
+                    val fmt = Ui.optString(json.optJSONObject("preferences"), "dateFormat")
+                    if (fmt.isNotBlank()) Ui.dateStyle = fmt
+                    render(json)
+                } catch (_: Exception) {
+                    if (lastMe == null) showError("Data profil tidak dapat dibaca")
                 }
-            }
-        }
-        binding.profileGmailDisconnect.setOnClickListener {
-            Ui.loadInto(output, api, "DELETE", "/integrations/gmail") { it.pretty() }
-        }
-        binding.profileIntegrations.setOnClickListener { loadIntegrations(output) }
-
-        binding.profileSyncPull.setOnClickListener {
-            Ui.loadInto(output, api, "GET", "/sync/pull") { result ->
-                val json = result.jsonObject()
-                val entities = json.optJSONObject("entities") ?: JSONObject()
-                buildString {
-                    appendLine("cursor=${json.optString("cursor")}")
-                    appendLine("previousCursor=${json.opt("previousCursor")}")
-                    val keys = entities.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        appendLine("- $key: ${entities.optJSONArray(key)?.length() ?: 0}")
-                    }
-                }
-            }
-        }
-        binding.profileRawRequest.setOnClickListener { host.debugActions.showRawRequestDialog() }
-        binding.profileLogout.setOnClickListener { host.logout() }
-        // Show current Gmail connection status as soon as Profile opens.
-        loadIntegrations(output)
-    }
-
-    private fun loadIntegrations(output: android.widget.TextView) {
-        Ui.loadInto(output, api, "GET", "/integrations") { result ->
-            val data = result.jsonObject().optJSONArray("data")
-            if (data == null || data.length() == 0) {
-                "Belum ada integrasi Gmail yang terhubung."
+            } else if (lastMe == null) {
+                showError(apiError(res))
             } else {
-                buildString {
-                    for (index in 0 until data.length()) {
-                        val item = data.optJSONObject(index) ?: continue
-                        appendLine("Provider: ${item.optString("provider")}")
-                        appendLine("Akun: ${item.optString("externalAccountRef", "-")}")
-                        appendLine("Status: ${item.optString("status")}")
-                        appendLine("Terakhir sync: ${item.optString("lastSyncAt", "-")}")
-                        appendLine()
-                    }
-                }.trimEnd()
+                k.toast("Gagal memperbarui profil: " + apiError(res))
             }
         }
     }
 
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
+    private fun showError(message: String) {
+        val (scroll, col) = bareScroll(150, 18)
+        col.addView(k.text("Profile", 28f, k.INK, "bold"))
+        col.addView(errorCard(message) { reload() }, k.lp(MATCH, WRAP, mt = 16))
+        attachRoot(scroll)
+    }
+
+    private fun render(me: JSONObject) {
+        val profile = me.optJSONObject("profile") ?: JSONObject()
+        val prefs = me.optJSONObject("preferences") ?: JSONObject()
+        val fullName = Ui.optString(profile, "fullName").ifBlank { "Pengguna Habung" }
+        val email = Ui.optString(me, "email")
+
+        val (scroll, col) = bareScroll(150, 18)
+        scroll.setPadding(0, k.dp(10), 0, k.dp(150))
+        col.setPadding(k.dp(18), 0, k.dp(18), 0)
+        col.addView(k.text("Profile", 28f, k.INK, "bold"))
+        col.addView(k.text("Sesuaikan Habung dengan kebutuhanmu.", 13f, k.MUTED), k.lp(MATCH, WRAP, mt = 5))
+
+        // ----- identity hero -----
+        col.addView(k.spacer(12) as View)
+        val hero = k.gradientCard(intArrayOf(0xFF103A2F.toInt(), 0xFF082E25.toInt()), 22f, 16, 14)
+        val heroRow = k.row()
+        val avatar = FrameLayout(k.ctx)
+        avatar.background = k.shape(k.LIME, 18f)
+        avatar.addView(
+            k.icon(R.drawable.ic_nav_person, 28, k.DARK),
+            FrameLayout.LayoutParams(k.dp(28), k.dp(28), android.view.Gravity.CENTER),
+        )
+        heroRow.addView(avatar, k.lp(k.dp(52), k.dp(52), mr = 12))
+        val heroCol = k.column()
+        heroCol.addView(k.text(fullName, 19f, k.WHITE, "bold", maxLines = 1))
+        heroCol.addView(k.text(email, 12f, 0xFFC9E7D4.toInt(), maxLines = 1), k.lp(MATCH, WRAP, mt = 3))
+        heroRow.addView(heroCol, k.lp(0, WRAP, 1f))
+        hero.addView(heroRow, MATCH, WRAP)
+        col.addView(hero, k.lp(MATCH, WRAP, mt = 2))
+
+        // ----- Akun -----
+        col.addView(k.text("Akun", 19f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
+        val akunCard = k.card(20f, k.WHITE, 12, 4, k.LINE)
+        addRow(akunCard, R.drawable.ic_nav_person, "Informasi pribadi", "Nama dan alamat email", 0, true) {
+            host.open(ProfileEditPage())
+        }
+        addDivider(akunCard)
+        addRow(akunCard, R.drawable.ic_lock, "Keamanan akun", "PIN dan akses perangkat", 0, true) {
+            host.open(SecurityPage())
+        }
+        col.addView(akunCard, k.lp(MATCH, WRAP))
+
+        // ----- Preferensi -----
+        col.addView(k.text("Preferensi", 19f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
+        val themeText = when (Ui.optString(prefs, "theme").uppercase()) {
+            "DARK" -> "Tema gelap"
+            "SYSTEM" -> "Tema terang"
+            else -> "Tema terang"
+        }
+        val langText = if (Ui.optString(prefs, "language").lowercase().startsWith("en")) "English" else "Bahasa Indonesia"
+        val prefCard = k.card(20f, k.WHITE, 12, 4, k.LINE)
+        val rows = listOf(
+            PrefRow(R.drawable.ic_bell, "Notifikasi", "Kelola pengingat langganan") { host.open(NotificationPrefsPage()) },
+            PrefRow(R.drawable.ic_sparkle, "Preferensi AI", "Asisten dan saran keuangan") { host.open(PersonalizationPage()) },
+            PrefRow(R.drawable.ic_filter, "Tampilan", "$themeText · $langText") { host.open(PersonalizationPage()) },
+            PrefRow(R.drawable.ic_lock, "Privasi", "Data dan izin aplikasi") { host.open(PrivacyPage()) },
+            PrefRow(R.drawable.ic_nav_home, "Pengaturan aplikasi", "Preferensi umum dan tentang") { host.open(AppSettingsPage()) },
+        )
+        rows.forEachIndexed { idx, r ->
+            addRow(prefCard, r.icon, r.title, r.subtitle, 0, true) { r.onClick() }
+            if (idx != rows.lastIndex) addDivider(prefCard)
+        }
+        col.addView(prefCard, k.lp(MATCH, WRAP))
+        attachRoot(scroll)
+    }
+
+    private data class PrefRow(val icon: Int, val title: String, val subtitle: String, val onClick: () -> Unit)
+
+    private fun addRow(card: android.widget.LinearLayout, iconRes: Int, title: String, subtitle: String, iconBg: Int, chevron: Boolean, onClick: () -> Unit) {
+        val row = k.row()
+        row.setPadding(k.dp(8), k.dp(7), k.dp(4), k.dp(7))
+        row.isClickable = true
+        row.setOnClickListener { onClick() }
+        row.addView(k.iconTile(iconRes, if (iconBg == 0) k.SOFT else iconBg, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
+        val c = k.column()
+        c.addView(k.text(title, 14.5f, k.INK, "bold", maxLines = 1))
+        c.addView(k.text(subtitle, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
+        row.addView(c, k.lp(0, WRAP, 1f))
+        if (chevron) row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
+        card.addView(row, MATCH, WRAP)
+    }
+
+    private fun addDivider(card: android.widget.LinearLayout) {
+        val d = View(k.ctx)
+        d.setBackgroundColor(k.LINE)
+        card.addView(d, k.lp(MATCH, 1, ml = 60, mr = 8))
     }
 }
