@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="@dimen/space_md">
+
+    <TextView
+        style="@style/TextAppearance.Habung.Title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/screen_chat_title" />
+
+    <TextView
+        style="@style/TextAppearance.Habung.Hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_xs"
+        android:layout_marginBottom="@dimen/space_sm"
+        android:text="@string/hint_chat" />
+
+    <EditText
+        android:id="@+id/chatInput"
+        style="@style/Widget.Habung.Input"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/hint_chat_input"
+        android:inputType="text" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/chatSend"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_send" />
+
+        <Button
+            android:id="@+id/chatSessions"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_sessions" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/chatConfirmDraft"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_confirm_draft" />
+
+        <Button
+            android:id="@+id/chatDiscardDraft"
+            style="@style/Widget.Habung.Button.Row"
+            android:text="@string/action_discard_draft" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/chatLogScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="@dimen/space_sm">
+
+        <TextView
+            android:id="@+id/chatLog"
+            style="@style/Widget.Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="120dp" />
+    </ScrollView>
+</LinearLayout>

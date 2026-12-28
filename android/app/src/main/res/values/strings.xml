@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Habung Test</string>
+    <string name="action_url">URL</string>
+    <string name="action_chat_ai">Chat AI</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_activity">Aktivitas</string>
+    <string name="nav_add">+</string>
+    <string name="nav_manage">Kelola</string>
+    <string name="nav_profile">Profil</string>
+
+    <string name="screen_auth_title">Habung Test Console</string>
+    <string name="screen_auth_hint">Default mengikuti build APK (URL Vercel untuk rilis uji). Ubah backend lewat tombol URL di kanan atas bila perlu.</string>
+    <string name="label_full_name">Nama lengkap</string>
+    <string name="label_email">Email</string>
+    <string name="label_phone">Nomor telepon</string>
+    <string name="label_password">Password (min 8 karakter)</string>
+    <string name="label_device_name">Nama perangkat</string>
+    <string name="action_register">Daftar</string>
+    <string name="action_login">Masuk</string>
+
+    <string name="screen_home_title">Beranda</string>
+    <string name="action_dashboard">Muat Dashboard</string>
+    <string name="action_insights">Insights</string>
+    <string name="action_refresh_insights">Refresh Insights</string>
+    <string name="action_notifications">Notifikasi</string>
+    <string name="action_unread_count">Unread Count</string>
+    <string name="action_read_all">Read All</string>
+    <string name="hint_home">Tekan Muat Dashboard untuk melihat ringkasan saldo, arus kas, anggaran, tabungan, dan investasi.</string>
+
+    <string name="screen_activity_title">Aktivitas</string>
+    <string name="action_load_transactions">Muat Transaksi</string>
+    <string name="action_void_transaction">Void Transaksi</string>
+    <string name="action_historical">Historis</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_export_url">Export URL</string>
+    <string name="hint_activity">Transaksi terbaru beserta kategori, status, dan id untuk uji void/konfirmasi.</string>
+
+    <string name="screen_manage_title">Kelola</string>
+    <string name="heading_accounts">Akun &amp; e-wallet</string>
+    <string name="action_load_accounts">Muat Akun</string>
+    <string name="action_add_account">Tambah Akun</string>
+    <string name="heading_categories">Kategori</string>
+    <string name="action_load_categories">Muat Kategori</string>
+    <string name="action_add_category">Tambah Kategori</string>
+    <string name="heading_budgets">Anggaran</string>
+    <string name="action_load_budgets">Muat Anggaran</string>
+    <string name="action_budget_status">Status Anggaran</string>
+    <string name="action_add_budget">Tambah Anggaran</string>
+    <string name="heading_savings">Tabungan</string>
+    <string name="action_load_savings">Muat Tabungan</string>
+    <string name="action_add_savings_goal">Tambah Target</string>
+    <string name="action_add_savings_contribution">Setor Tabungan</string>
+    <string name="heading_routines">Pembayaran Rutin</string>
+    <string name="action_routine_summary">Ringkasan Rutin</string>
+    <string name="action_add_routine">Tambah Rutin</string>
+    <string name="heading_investments">Investasi</string>
+    <string name="action_portfolio">Portofolio</string>
+    <string name="action_catalog">Katalog</string>
+    <string name="action_record_investment">Catat Investasi</string>
+    <string name="action_raw_request">Request Manual</string>
+
+    <string name="screen_profile_title">Profil &amp; Integrasi</string>
+    <string name="heading_account_prefs">Akun &amp; preferensi</string>
+    <string name="action_profile">Muat Profil</string>
+    <string name="action_preferences">Preferensi</string>
+    <string name="action_reminders">Reminder</string>
+    <string name="heading_notifications">Notifikasi</string>
+    <string name="heading_capture_gmail">Capture &amp; Gmail (server-side OAuth)</string>
+    <string name="action_notification_access">Akses Notifikasi Android</string>
+    <string name="action_sync_sources">Sync Sumber Notifikasi (allowlist)</string>
+    <string name="action_ingestion_test">Kirim Notifikasi Uji</string>
+    <string name="action_gmail_connect">Hubungkan Gmail</string>
+    <string name="action_gmail_sync">Sync Gmail</string>
+    <string name="action_gmail_disconnect">Putuskan Gmail</string>
+    <string name="action_integrations">Daftar Integrasi</string>
+    <string name="heading_sync_debug">Sync &amp; debug</string>
+    <string name="action_sync_pull">Sync Pull</string>
+    <string name="action_logout">Logout</string>
+    <string name="note_capture_privacy">Gmail OAuth, token, dan sinkronisasi email diproses backend; perangkat hanya memicu sync dan menyimpan token sesi terenkripsi Keystore.</string>
+
+    <string name="screen_chat_title">Chat AI</string>
+    <string name="hint_chat">Draf transaksi harus dikonfirmasi manual; permintaan saran investasi akan ditolak guardrail.</string>
+    <string name="hint_chat_input">Tulis pesan, mis. beli kopi 25.000 tunai</string>
+    <string name="action_send">Kirim</string>
+    <string name="action_sessions">Sesi</string>
+    <string name="action_confirm_draft">Konfirmasi Draf</string>
+    <string name="action_discard_draft">Buang Draf</string>
+</resources>

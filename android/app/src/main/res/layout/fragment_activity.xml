@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="@dimen/space_md">
+
+    <TextView
+        style="@style/TextAppearance.Habung.Title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="@dimen/space_sm"
+        android:text="@string/screen_activity_title" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/activityLoadTransactions"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_load_transactions" />
+
+                <Button
+                    android:id="@+id/activityVoid"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_void_transaction" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/activityHistorical"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_historical" />
+
+                <Button
+                    android:id="@+id/activityExportCsv"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_export_csv" />
+
+                <Button
+                    android:id="@+id/activityExportUrl"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_export_url" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/TextAppearance.Habung.Hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_sm"
+                android:text="@string/hint_activity" />
+        </LinearLayout>
+    </ScrollView>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/output_height"
+        android:layout_marginTop="@dimen/space_sm">
+
+        <TextView
+            android:id="@+id/activityOutput"
+            style="@style/Widget.Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </ScrollView>
+</LinearLayout>

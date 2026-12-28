@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <Button
+        android:id="@+id/navHome"
+        style="@style/Widget.Habung.Button.Nav"
+        android:text="@string/nav_home" />
+
+    <Button
+        android:id="@+id/navActivity"
+        style="@style/Widget.Habung.Button.Nav"
+        android:text="@string/nav_activity" />
+
+    <Button
+        android:id="@+id/navAdd"
+        style="@style/Widget.Habung.Button.Nav"
+        android:text="@string/nav_add" />
+
+    <Button
+        android:id="@+id/navManage"
+        style="@style/Widget.Habung.Button.Nav"
+        android:text="@string/nav_manage" />
+
+    <Button
+        android:id="@+id/navProfile"
+        style="@style/Widget.Habung.Button.Nav"
+        android:text="@string/nav_profile" />
+</merge>

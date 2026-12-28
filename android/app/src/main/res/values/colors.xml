@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="habung_primary">#0F766E</color>
+    <color name="habung_primary_dark">#115E59</color>
+    <color name="habung_accent">#F59E0B</color>
+    <color name="habung_background">#F8FAFC</color>
+    <color name="habung_surface">#FFFFFF</color>
+    <color name="habung_border">#CBD5E1</color>
+    <color name="habung_text_primary">#0F172A</color>
+    <color name="habung_text_secondary">#475569</color>
+    <color name="habung_text_on_primary">#FFFFFF</color>
+    <color name="habung_text_on_accent">#1F2937</color>
+    <color name="habung_danger">#B91C1C</color>
+    <color name="habung_nav_inactive">#64748B</color>
+    <color name="habung_nav_active">#0F766E</color>
+    <color name="habung_nav_selected_bg">#CCFBF1</color>
+    <color name="habung_output_bg">#F1F5F9</color>
+    <color name="habung_button_disabled">#94A3B8</color>
+    <color name="habung_transparent">#00000000</color>
+</resources>

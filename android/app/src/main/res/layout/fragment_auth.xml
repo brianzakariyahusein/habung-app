@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/space_lg">
+
+        <TextView
+            style="@style/TextAppearance.Habung.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/screen_auth_title" />
+
+        <TextView
+            android:id="@+id/authBackendLabel"
+            style="@style/TextAppearance.Habung.Hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:layout_marginBottom="@dimen/space_md"
+            android:text="@string/screen_auth_hint" />
+
+        <TextView
+            style="@style/TextAppearance.Habung.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/label_full_name" />
+
+        <EditText
+            android:id="@+id/authFullName"
+            style="@style/Widget.Habung.Input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_sm"
+            android:hint="@string/label_full_name"
+            android:inputType="textPersonName" />
+
+        <TextView
+            style="@style/TextAppearance.Habung.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/label_email" />
+
+        <EditText
+            android:id="@+id/authEmail"
+            style="@style/Widget.Habung.Input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_sm"
+            android:hint="@string/label_email"
+            android:inputType="textEmailAddress" />
+
+        <TextView
+            style="@style/TextAppearance.Habung.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/label_phone" />
+
+        <EditText
+            android:id="@+id/authPhone"
+            style="@style/Widget.Habung.Input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_sm"
+            android:hint="@string/label_phone"
+            android:inputType="phone" />
+
+        <TextView
+            style="@style/TextAppearance.Habung.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/label_password" />
+
+        <EditText
+            android:id="@+id/authPassword"
+            style="@style/Widget.Habung.Input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_sm"
+            android:hint="@string/label_password"
+            android:inputType="textPassword" />
+
+        <TextView
+            style="@style/TextAppearance.Habung.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/label_device_name" />
+
+        <EditText
+            android:id="@+id/authDeviceName"
+            style="@style/Widget.Habung.Input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_md"
+            android:hint="@string/label_device_name"
+            android:inputType="text" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/authRegister"
+                style="@style/Widget.Habung.Button.Row"
+                android:text="@string/action_register" />
+
+            <Button
+                android:id="@+id/authLogin"
+                style="@style/Widget.Habung.Button.Row"
+                android:text="@string/action_login" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/authOutput"
+            style="@style/Widget.Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md" />
+    </LinearLayout>
+</ScrollView>

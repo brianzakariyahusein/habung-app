@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="@dimen/space_md">
+
+    <TextView
+        style="@style/TextAppearance.Habung.Title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/screen_profile_title" />
+
+    <TextView
+        android:id="@+id/profileSummary"
+        style="@style/TextAppearance.Habung.Hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_xs"
+        android:layout_marginBottom="@dimen/space_sm" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/TextAppearance.Habung.Heading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/heading_account_prefs" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/profileLoad"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_profile" />
+
+                <Button
+                    android:id="@+id/profilePreferences"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_preferences" />
+
+                <Button
+                    android:id="@+id/profileReminders"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_reminders" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/TextAppearance.Habung.Heading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/heading_notifications" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/profileNotifications"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_notifications" />
+
+                <Button
+                    android:id="@+id/profileReadAll"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_read_all" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/TextAppearance.Habung.Heading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/heading_capture_gmail" />
+
+            <Button
+                android:id="@+id/profileNotificationAccess"
+                style="@style/Widget.Habung.Button.Full"
+                android:text="@string/action_notification_access" />
+
+            <Button
+                android:id="@+id/profileSyncSources"
+                style="@style/Widget.Habung.Button.Full"
+                android:text="@string/action_sync_sources" />
+
+            <Button
+                android:id="@+id/profileIngestionTest"
+                style="@style/Widget.Habung.Button.Full"
+                android:text="@string/action_ingestion_test" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/profileGmailConnect"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_gmail_connect" />
+
+                <Button
+                    android:id="@+id/profileGmailSync"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_gmail_sync" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/profileGmailDisconnect"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_gmail_disconnect" />
+
+                <Button
+                    android:id="@+id/profileIntegrations"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_integrations" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/TextAppearance.Habung.Heading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/heading_sync_debug" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/profileSyncPull"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_sync_pull" />
+
+                <Button
+                    android:id="@+id/profileRawRequest"
+                    style="@style/Widget.Habung.Button.Row"
+                    android:text="@string/action_raw_request" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/profileLogout"
+                style="@style/Widget.Habung.Button.Full"
+                android:layout_marginTop="@dimen/space_sm"
+                android:backgroundTint="@color/habung_danger"
+                android:text="@string/action_logout" />
+
+            <TextView
+                style="@style/TextAppearance.Habung.Hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_sm"
+                android:text="@string/note_capture_privacy" />
+        </LinearLayout>
+    </ScrollView>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/output_height"
+        android:layout_marginTop="@dimen/space_sm">
+
+        <TextView
+            android:id="@+id/profileOutput"
+            style="@style/Widget.Habung.Output"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </ScrollView>
+</LinearLayout>
