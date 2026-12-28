@@ -11,10 +11,16 @@ import {
 import { Credentials, OAuth2Client } from 'google-auth-library';
 import { createHash, randomBytes } from 'node:crypto';
 import { ApiError, Errors } from '../../common/errors';
+import { DEFAULT_EMAIL_DOMAINS } from '../../common/catalog';
 import { decryptText, encryptBuffer } from '../../common/utils/crypto';
 import { newId } from '../../common/utils/id';
 import { PrismaService } from '../../prisma/prisma.service';
 import { IngestionService } from '../ingestion/ingestion.service';
+import {
+  buildGmailSearchQuery,
+  extractGmailMessageBody,
+  type GmailPayload,
+} from './gmail.helpers';
 
 const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'];
 
@@ -227,12 +233,11 @@ export class IntegrationsService {
       );
     }
 
-    const domains = ['bca.co.id', 'gopay.com', 'bankmandiri.co.id', 'bri.co.id', 'bni.co.id', 'dana.id', 'ovo.id'];
-    const query = encodeURIComponent(`from:(${domains.join(' OR ')}) newer_than:7d`);
+    const query = encodeURIComponent(buildGmailSearchQuery(DEFAULT_EMAIL_DOMAINS));
     let messageIds: string[] = [];
     try {
       const listResponse = await fetch(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=20&q=${query}`,
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=50&q=${query}`,
         { headers: { Authorization: `Bearer ${accessToken}` } },
       );
       if (!listResponse.ok) throw new Error(`Gmail list failed with ${listResponse.status}`);
@@ -275,11 +280,7 @@ export class IntegrationsService {
           id: string;
           snippet?: string;
           internalDate?: string;
-          payload?: {
-            headers?: Array<{ name: string; value: string }>;
-            body?: { data?: string };
-            parts?: Array<{ mimeType?: string; body?: { data?: string } }>;
-          };
+          payload?: GmailPayload & { headers?: Array<{ name: string; value: string }> };
         };
         const headers = new Map(
           (detail.payload?.headers ?? []).map((header) => [header.name.toLowerCase(), header.value]),
@@ -291,13 +292,7 @@ export class IntegrationsService {
         const receivedAt = detail.internalDate
           ? new Date(Number(detail.internalDate)).toISOString()
           : new Date().toISOString();
-        let body = detail.snippet ?? '';
-        const textPart =
-          detail.payload?.parts?.find((part) => part.mimeType === 'text/plain')?.body?.data ??
-          detail.payload?.body?.data;
-        if (textPart) {
-          body = Buffer.from(textPart.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8').slice(0, 20000);
-        }
+        const body = extractGmailMessageBody(detail);
         const result = await this.ingestion.ingestEmail(
           userId,
           {
@@ -309,7 +304,7 @@ export class IntegrationsService {
           },
           integration.id,
         );
-        ingested += 1;
+        if (result.status !== 'REJECTED') ingested += 1;
         if (result.status === 'MERGED' || result.status === 'DUPLICATE') mergedOrDuplicate += 1;
         if (result.status === 'REJECTED') rejected += 1;
       } catch (error) {

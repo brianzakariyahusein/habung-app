@@ -79,7 +79,9 @@ export const PACKAGE_INSTITUTION_CODES: Record<string, string> = {
 
 export const EMAIL_DOMAIN_INSTITUTION_CODES: Record<string, string> = {
   'bca.co.id': 'BCA',
+  'klikbca.com': 'BCA',
   'gopay.com': 'GOPAY',
+  'gojek.com': 'GOPAY',
   'bankmandiri.co.id': 'MANDIRI',
   'bri.co.id': 'BRI',
   'bni.co.id': 'BNI',
@@ -96,13 +98,16 @@ export const EMAIL_DOMAIN_INSTITUTION_CODES: Record<string, string> = {
   'dana.id': 'DANA',
   'ovo.id': 'OVO',
   'shopeepay.co.id': 'SHOPEEPAY',
+  'shopeepay.id': 'SHOPEEPAY',
   'linkaja.id': 'LINKAJA',
   'flip.id': 'FLIP',
 };
 
 export const DEFAULT_EMAIL_DOMAINS = [
   'bca.co.id',
+  'klikbca.com',
   'gopay.com',
+  'gojek.com',
   'bankmandiri.co.id',
   'bri.co.id',
   'bni.co.id',
@@ -119,6 +124,7 @@ export const DEFAULT_EMAIL_DOMAINS = [
   'dana.id',
   'ovo.id',
   'shopeepay.co.id',
+  'shopeepay.id',
   'linkaja.id',
   'flip.id',
 ];
