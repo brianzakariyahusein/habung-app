@@ -42,34 +42,36 @@ class NotificationFlushWorker(
                 val appContext = context.applicationContext
                 val api = CaptureRuntime.api() ?: return false
                 val outbox = FileNotificationOutbox(appContext)
-                val batch = outbox.peek(BATCH_SIZE)
-                if (batch.isEmpty()) return true
-
                 var shouldRetry = false
-                for (item in batch) {
-                    try {
-                        api.ingestNotification(item.candidate)
-                        outbox.acknowledge(setOf(item.queueId))
-                    } catch (error: CaptureApiException) {
-                        if (error.statusCode == 401 || error.statusCode == 403) {
-                            // Session missing/expired: keep the payload queued for a later session.
-                            return false
-                        }
-                        if (error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500) {
+                while (true) {
+                    val batch = outbox.peek(BATCH_SIZE)
+                    if (batch.isEmpty()) break
+                    for (item in batch) {
+                        try {
+                            api.ingestNotification(item.candidate)
+                            outbox.acknowledge(setOf(item.queueId))
+                        } catch (error: CaptureApiException) {
+                            if (error.statusCode == 401 || error.statusCode == 403) {
+                                // Session missing/expired: keep the payload queued for a later session.
+                                return false
+                            }
+                            if (error.statusCode == 408 || error.statusCode == 429 || error.statusCode >= 500) {
+                                shouldRetry = true
+                                break
+                            }
+                            // Backend rejected this payload as invalid; drop it so it cannot
+                            // block the rest of the queue.
+                            Log.w(TAG, "Dropping rejected notification candidate: ${error.errorCode}")
+                            outbox.acknowledge(setOf(item.queueId))
+                        } catch (_: IOException) {
+                            shouldRetry = true
+                            break
+                        } catch (_: RuntimeException) {
                             shouldRetry = true
                             break
                         }
-                        // Backend rejected this payload as invalid; drop it so it cannot
-                        // block the rest of the queue.
-                        Log.w(TAG, "Dropping rejected notification candidate: ${error.errorCode}")
-                        outbox.acknowledge(setOf(item.queueId))
-                    } catch (_: IOException) {
-                        shouldRetry = true
-                        break
-                    } catch (_: RuntimeException) {
-                        shouldRetry = true
-                        break
                     }
+                    if (shouldRetry) break
                 }
                 return !shouldRetry && outbox.pendingCount() == 0
             }
@@ -95,8 +97,9 @@ object NotificationFlushScheduler {
     }
 
     /**
-     * Best-effort direct flush right after a notification arrives so ingestion
-     * is not delayed by WorkManager scheduling. Falls back to WorkManager retry.
+     * Best-effort direct flush right after a notification arrives. Runs on a
+     * background thread immediately so ingestion is not delayed by WorkManager
+     * scheduling; WorkManager is only enqueued as an offline/retry fallback.
      */
     fun flushImmediate(context: Context) {
         val appContext = context.applicationContext

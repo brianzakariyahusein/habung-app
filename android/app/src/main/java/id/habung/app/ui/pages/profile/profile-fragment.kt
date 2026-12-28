@@ -57,14 +57,26 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
                 "/integrations/gmail/sync",
                 JSONObject(),
                 idempotencyKey = ApiClient.newIdempotencyKey(),
-            ) { it.pretty() }
+            ) { result ->
+                val json = result.jsonObject()
+                buildString {
+                    appendLine("Gmail sync: ${json.optString("status", "-")}")
+                    appendLine("Email dipindai: ${json.optInt("scannedMessages")}")
+                    appendLine("Transaksi baru: ${json.optInt("ingested")}")
+                    appendLine("Duplikat/merged: ${json.optInt("mergedOrDuplicate")}")
+                    appendLine("Ditolak (bukan transaksi): ${json.optInt("rejected")}")
+                    appendLine("Terakhir sync: ${json.optString("lastSyncAt", "-")}")
+                    if (json.optInt("scannedMessages") == 0) {
+                        appendLine()
+                        appendLine("Belum ada email dari domain bank/e-wallet yang didukung dalam 30 hari terakhir.")
+                    }
+                }
+            }
         }
         binding.profileGmailDisconnect.setOnClickListener {
             Ui.loadInto(output, api, "DELETE", "/integrations/gmail") { it.pretty() }
         }
-        binding.profileIntegrations.setOnClickListener {
-            Ui.loadInto(output, api, "GET", "/integrations") { it.pretty() }
-        }
+        binding.profileIntegrations.setOnClickListener { loadIntegrations(output) }
 
         binding.profileSyncPull.setOnClickListener {
             Ui.loadInto(output, api, "GET", "/sync/pull") { result ->
@@ -83,6 +95,28 @@ class ProfileFragment : Fragment(R.layout.fragment_profile) {
         }
         binding.profileRawRequest.setOnClickListener { host.debugActions.showRawRequestDialog() }
         binding.profileLogout.setOnClickListener { host.logout() }
+        // Show current Gmail connection status as soon as Profile opens.
+        loadIntegrations(output)
+    }
+
+    private fun loadIntegrations(output: android.widget.TextView) {
+        Ui.loadInto(output, api, "GET", "/integrations") { result ->
+            val data = result.jsonObject().optJSONArray("data")
+            if (data == null || data.length() == 0) {
+                "Belum ada integrasi Gmail yang terhubung."
+            } else {
+                buildString {
+                    for (index in 0 until data.length()) {
+                        val item = data.optJSONObject(index) ?: continue
+                        appendLine("Provider: ${item.optString("provider")}")
+                        appendLine("Akun: ${item.optString("externalAccountRef", "-")}")
+                        appendLine("Status: ${item.optString("status")}")
+                        appendLine("Terakhir sync: ${item.optString("lastSyncAt", "-")}")
+                        appendLine()
+                    }
+                }.trimEnd()
+            }
+        }
     }
 
     override fun onDestroyView() {

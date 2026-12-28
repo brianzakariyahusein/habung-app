@@ -25,11 +25,7 @@ class ActivityFragment : Fragment(R.layout.fragment_activity) {
         _binding = FragmentActivityBinding.bind(view)
         val output = binding.activityOutput
 
-        binding.activityLoadTransactions.setOnClickListener {
-            Ui.loadInto(output, api, "GET", "/transactions", query = mapOf("limit" to "30")) {
-                renderTransactions(it)
-            }
-        }
+        binding.activityLoadTransactions.setOnClickListener { loadTransactions(output) }
         binding.activityVoid.setOnClickListener { showVoidDialog(output) }
         binding.activityHistorical.setOnClickListener {
             Ui.loadInto(
@@ -68,6 +64,14 @@ class ActivityFragment : Fragment(R.layout.fragment_activity) {
             }
         }
         binding.activityExportUrl.setOnClickListener { showExportUrlDialog(output) }
+        // Refresh immediately on open so newly captured notifications show up without an extra tap.
+        loadTransactions(output)
+    }
+
+    private fun loadTransactions(output: android.widget.TextView) {
+        Ui.loadInto(output, api, "GET", "/transactions", query = mapOf("limit" to "30")) {
+            renderTransactions(it)
+        }
     }
 
     private fun renderTransactions(result: ApiResult): String {

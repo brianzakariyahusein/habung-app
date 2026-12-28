@@ -63,24 +63,15 @@ object GmailSyncScheduler {
     const val GMAIL_PACKAGE = "com.google.android.gm"
 
     private const val UNIQUE_WORK_NAME = "habung-capture-gmail-sync"
-    private const val PREFERENCES_NAME = "habung-capture-gmail-trigger"
-    private const val KEY_LAST_TRIGGER_MS = "last_trigger_ms"
-    private const val THROTTLE_MS = 10_000L
     private val immediateExecutor = Executors.newSingleThreadExecutor()
 
     /**
      * Called by the notification listener when Gmail posts a notification.
-     * Throttled; attempts an immediate backend sync and falls back to WorkManager.
+     * Triggers an immediate backend sync without a cooldown so a new bank/e-wallet
+     * email is ingested right away; WorkManager retries when offline/failed.
      */
     fun onGmailNotification(context: Context) {
-        val appContext = context.applicationContext
-        val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val last = preferences.getLong(KEY_LAST_TRIGGER_MS, 0L)
-        if (now - last < THROTTLE_MS) return
-        preferences.edit().putLong(KEY_LAST_TRIGGER_MS, now).apply()
-        enqueue(appContext)
-        syncImmediate(appContext)
+        syncImmediate(context)
     }
 
     /** Schedules a backend-only Gmail sync. Call after login or from a manual sync action. */

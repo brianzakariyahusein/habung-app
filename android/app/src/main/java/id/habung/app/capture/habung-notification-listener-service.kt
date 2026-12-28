@@ -21,7 +21,9 @@ class HabungNotificationListenerService : NotificationListenerService() {
         val candidate = NotificationPayloadMapper.map(sbn) ?: return
         val outbox = FileNotificationOutbox(appContext)
         if (outbox.enqueue(candidate)) {
-            NotificationFlushScheduler.enqueue(appContext)
+            // Flush on a background thread immediately. Calling WorkManager on the
+            // main thread here used to delay the network request; flushImmediate
+            // schedules WorkManager only as an offline/retry fallback.
             NotificationFlushScheduler.flushImmediate(appContext)
         }
     }

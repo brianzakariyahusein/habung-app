@@ -25,7 +25,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         val output = binding.homeOutput
 
         binding.homeDashboard.setOnClickListener {
-            Ui.loadInto(output, api, "GET", "/dashboard/home") { renderDashboard(it) }
+            loadDashboard(output)
         }
         binding.homeInsights.setOnClickListener {
             Ui.loadInto(output, api, "GET", "/insights") { renderInsights(it) }
@@ -66,6 +66,11 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 idempotencyKey = ApiClient.newIdempotencyKey(),
             ) { it.pretty() }
         }
+        loadDashboard(output)
+    }
+
+    private fun loadDashboard(output: android.widget.TextView) {
+        Ui.loadInto(output, api, "GET", "/dashboard/home") { renderDashboard(it) }
     }
 
     private fun renderDashboard(result: ApiResult): String {
