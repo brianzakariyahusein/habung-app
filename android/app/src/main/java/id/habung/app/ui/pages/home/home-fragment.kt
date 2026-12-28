@@ -1,403 +1,126 @@
 package id.habung.app.ui.pages.home
 
-import id.habung.app.ui.common.add
-import id.habung.app.ui.common.addView
-import id.habung.app.ui.common.addSpace
-
-import android.graphics.Color
-import android.view.Gravity
+import android.os.Bundle
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
-import android.widget.LinearLayout
+import androidx.fragment.app.Fragment
+import id.habung.app.MainActivity
 import id.habung.app.R
+import id.habung.app.data.ApiClient
 import id.habung.app.data.ApiResult
-import id.habung.app.ui.common.BasePageFragment
-import id.habung.app.ui.common.Chrome
-import id.habung.app.ui.common.Icons
-import id.habung.app.ui.common.MATCH
-import id.habung.app.ui.common.RingDecorView
-import id.habung.app.ui.common.TxFormat
+import id.habung.app.databinding.FragmentHomeBinding
 import id.habung.app.ui.common.Ui
-import id.habung.app.ui.common.WRAP
-import id.habung.app.ui.pages.finance.AccountDetailPage
-import id.habung.app.ui.pages.finance.AccountFormPage
-import id.habung.app.ui.pages.finance.BudgetAddPage
-import id.habung.app.ui.pages.finance.BudgetPage
-import id.habung.app.ui.pages.finance.SavingsDetailPage
-import id.habung.app.ui.pages.finance.SavingsPage
-import id.habung.app.ui.pages.finance.SavingsTargetFormPage
-import id.habung.app.ui.sheets.WarningSheet
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Beranda: balance hero, wallets, budgets, savings and latest transactions. */
-class HomeFragment : BasePageFragment() {
-    private var lastJson: JSONObject? = null
-    private var loadingNow = false
+/** Beranda test page. Layout: res/layout/fragment_home.xml. */
+class HomeFragment : Fragment(R.layout.fragment_home) {
+    private var _binding: FragmentHomeBinding? = null
+    private val binding get() = _binding!!
+    private val host get() = requireActivity() as MainActivity
+    private val api: ApiClient get() = host.api
 
-    override fun chrome(): Chrome = Chrome.MAIN
-    override fun navTab(): String = "home"
-    override fun buildView(root: android.widget.FrameLayout) {}
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        _binding = FragmentHomeBinding.bind(view)
+        val output = binding.homeOutput
 
-    override fun reload() {
-        val cached = lastJson
-        if (cached == null) {
-            attachRoot(k.scroll(loadingView(), 150, 16, 12))
+        binding.homeDashboard.setOnClickListener {
+            loadDashboard(output)
         }
-        if (loadingNow) return
-        loadingNow = true
-        apiGet("/dashboard/home") { result ->
-            loadingNow = false
-            if (result.ok) {
-                try {
-                    lastJson = result.jsonObject()
-                    render(lastJson!!)
-                } catch (e: Exception) {
-                    showError("Data tidak dapat dibaca: ${e.message}")
+        binding.homeInsights.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/insights") { renderInsights(it) }
+        }
+        binding.homeRefreshInsights.setOnClickListener {
+            Ui.loadInto(
+                output,
+                api,
+                "POST",
+                "/insights/refresh",
+                JSONObject(),
+                idempotencyKey = ApiClient.newIdempotencyKey(),
+            ) { renderInsights(it) }
+        }
+        binding.homeNotifications.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/notifications") { result ->
+                val data = result.jsonObject().optJSONArray("data") ?: JSONArray()
+                val builder = StringBuilder("Notifikasi (${data.length()}):\n")
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    builder.appendLine(
+                        "- [${if (item.optBoolean("read")) "dibaca" else "baru"}] ${item.optString("title")}: ${item.optString("body")}",
+                    )
                 }
-            } else if (lastJson == null) {
-                showError(apiError(result))
-            } else {
-                k.toast("Gagal memperbarui: " + apiError(result))
+                builder.toString()
             }
         }
+        binding.homeUnreadCount.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/notifications/unread-count") { it.pretty() }
+        }
+        binding.homeReadAll.setOnClickListener {
+            Ui.loadInto(
+                output,
+                api,
+                "POST",
+                "/notifications/read-all",
+                JSONObject(),
+                idempotencyKey = ApiClient.newIdempotencyKey(),
+            ) { it.pretty() }
+        }
+        loadDashboard(output)
     }
 
-    private fun showError(message: String) {
-        val (scroll, col) = bareScroll(120, 18)
-        col.addView(k.spacer(40) as View)
-        col.addView(errorCard(message) { reload() }, MATCH, WRAP)
-        attachRoot(scroll)
+    private fun loadDashboard(output: android.widget.TextView) {
+        Ui.loadInto(output, api, "GET", "/dashboard/home") { renderDashboard(it) }
     }
 
-    private fun render(json: JSONObject) {
-        val hide = json.optBoolean("hideBalance", false)
+    private fun renderDashboard(result: ApiResult): String {
+        val json = result.jsonObject()
         val balances = json.optJSONObject("balances") ?: JSONObject()
-        val wallets = json.optJSONArray("wallets") ?: JSONArray()
-        val budgetSummary = json.optJSONObject("budgetSummary") ?: JSONObject()
-        val budgetBars = json.optJSONArray("budgetBars") ?: JSONArray()
+        val period = json.optJSONObject("period") ?: JSONObject()
         val savings = json.optJSONObject("savings") ?: JSONObject()
+        val investments = json.optJSONObject("investments") ?: JSONObject()
+        val bars = json.optJSONArray("budgetBars") ?: JSONArray()
         val latest = json.optJSONArray("latestTransactions") ?: JSONArray()
-
-        val (scroll, col) = bareScroll(150, 16)
-        scroll.setPadding(0, k.dp(6), 0, k.dp(150))
-        col.setPadding(k.dp(16), 0, k.dp(16), 0)
-
-        // ----- hero card -----
-        val hero = k.gradientCard(intArrayOf(0xFF0D3B30.toInt(), 0xFF082E25.toInt(), 0xFF06241D.toInt()), 24f, 18, 18)
-        val heroTop = k.row()
-        heroTop.addView(
-            k.text("TOTAL SALDO", 11f, 0xFFC9E7D4.toInt(), "bold", spacing = 0.1f),
-            k.lp(0, WRAP, 1f),
-        )
-        val count = balances.optInt("accountCount", wallets.length())
-        val badge = k.text("$count akun", 11f, k.LIME, "semi")
-        badge.setPadding(k.dp(10), k.dp(4), k.dp(10), k.dp(4))
-        badge.background = k.shape(0xFF1F4A3E.toInt(), 12f)
-        heroTop.addView(badge)
-        hero.addView(heroTop, MATCH, WRAP)
-
-        val total = balances.optLong("totalBalanceMinor", 0L)
-        hero.addView(
-            k.text(if (hide) "Rp••••••••" else Ui.idr(total), 29f, k.WHITE, "bold"),
-            MATCH, WRAP, mt = 8,
-        )
-
-        val budgetCount = budgetSummary.optInt("budgetCount", 0)
-        if (budgetCount > 0) {
-            val used = budgetSummary.optLong("totalUsedMinor", 0L)
-            val limit = budgetSummary.optLong("totalLimitMinor", 0L)
-            val pct = budgetSummary.optDouble("utilizationPercent", 0.0).toFloat().coerceIn(0f, 100f)
-            val usedLine = k.text(
-                k.styled("Anggaran terpakai bulan ini ", Ui.idr(used), 12.5f, k.LIME, k.LIME),
-                12.5f, k.LIME, "semi",
+        return buildString {
+            appendLine("Total saldo : ${Ui.idr(balances.optLong("totalBalanceMinor"))}")
+            appendLine("Jumlah akun : ${balances.optInt("accountCount")}")
+            appendLine("Pemasukan   : ${Ui.idr(period.optLong("incomeMinor"))}")
+            appendLine("Pengeluaran : ${Ui.idr(period.optLong("expenseMinor"))}")
+            appendLine("Arus kas    : ${Ui.idr(period.optLong("netCashflowMinor"))}")
+            appendLine("Anggaran    : ${bars.length()} aktif")
+            appendLine(
+                "Tabungan    : ${Ui.idr(savings.optLong("totalCollectedMinor"))} / ${Ui.idr(savings.optLong("totalTargetMinor"))}",
             )
-            hero.addView(usedLine, MATCH, WRAP, mt = 10)
-            val infoRow = k.row()
-            infoRow.addView(k.text("Dari anggaran ${Ui.idr(limit)}", 11.5f, 0xFFA9C6BA.toInt(), "regular"), 0, WRAP, 1f)
-            infoRow.addView(k.text("${pct.toInt()}%", 11.5f, k.LIME, "bold"))
-            hero.addView(infoRow, MATCH, WRAP, mt = 6)
-            val trackColor = 0x33FFFFFF
-            val fillColor = if (Ui.optString(budgetSummary, "status").uppercase() == "EXCEEDED" || pct > 100f) k.RED else k.LIME
-            val bar = k.progress(pct, fillColor, trackColor)
-            hero.addView(bar, k.lp(MATCH, k.dp(6), mt = 8))
-        } else {
-            hero.addView(
-                k.text("Belum ada anggaran bulan ini. Yuk atur batas pengeluaranmu.", 12f, 0xFFA9C6BA.toInt(), lineMult = 1.35f),
-                MATCH, WRAP, mt = 12,
-            )
-        }
-        col.addView(hero, MATCH, WRAP)
-
-        // ----- Dompet saya -----
-        col.addView(k.spacer(18) as View)
-        col.addView(k.sectionTitle("Dompet saya", "Lihat semua") { host.showTab("manage") }, MATCH, WRAP)
-        if (wallets.length() == 0) {
-            val emptyWallet = k.card(20f, k.WHITE, 16, 16, k.LINE)
-            emptyWallet.addView(k.text("Belum ada akun tersambung", 14f, k.INK, "bold"))
-            emptyWallet.addView(
-                k.text("Tambahkan bank, e-wallet, atau uang tunai di menu Kelola.", 12f, k.MUTED, lineMult = 1.35f),
-                MATCH, WRAP, mt = 4,
-            )
-            val addBtn = k.btnSoft("+ Tambah akun", 42) { host.open(AccountFormPage()) }
-            emptyWallet.addView(addBtn, MATCH, WRAP, mt = 12)
-            col.addView(emptyWallet, k.lp(MATCH, WRAP, mt = 10))
-        } else {
-            val hScroll = HorizontalScrollView(k.ctx)
-            hScroll.isHorizontalScrollBarEnabled = false
-            hScroll.overScrollMode = View.OVER_SCROLL_NEVER
-            hScroll.clipToPadding = false
-            val cardsRow = LinearLayout(k.ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, k.dp(2), k.dp(8), k.dp(6))
-            }
-            for (i in 0 until wallets.length()) {
-                val w = wallets.optJSONObject(i) ?: continue
-                cardsRow.addView(walletCard(w, hide), k.lp(k.dp(166), WRAP, mr = 10))
-            }
-            hScroll.addView(cardsRow)
-            col.addView(hScroll, k.lp(MATCH, WRAP, mt = 8))
-
-            // pager dots
-            val dots = k.row(Gravity.CENTER_VERTICAL)
-            for (i in 0 until wallets.length()) {
-                val dot = View(k.ctx)
-                if (i == 0) {
-                    dot.background = k.shape(k.DARK, 4f)
-                    dots.addView(dot, k.lp(k.dp(18), k.dp(5), mr = 5))
-                } else {
-                    dot.background = k.circleBg(0xFFCDD9D0.toInt(), 5, rippleColor = null)
-                    dots.addView(dot, k.lp(k.dp(5), k.dp(5), mr = 5))
-                }
-            }
-            col.addView(dots, k.lp(WRAP, WRAP, mt = 4, ml = 2))
-        }
-
-        // ----- Anggaran bulan ini -----
-        col.addView(k.spacer(18) as View)
-        col.addView(k.sectionTitle("Anggaran bulan ini", "Detail") { host.open(BudgetPage()) }, MATCH, WRAP)
-        val budgetCard = k.card(20f, k.WHITE, 16, 15, k.LINE)
-        if (budgetBars.length() == 0) {
-            budgetCard.addView(k.text("Belum ada anggaran", 14f, k.INK, "bold"))
-            budgetCard.addView(
-                k.text("Tentukan batas pengeluaran per kategori agar keuanganmu lebih terkendali.", 12f, k.MUTED, lineMult = 1.35f),
-                MATCH, WRAP, mt = 4,
-            )
-            budgetCard.addView(k.btnSoft("+ Tambah anggaran", 42) { host.open(BudgetAddPage()) }, k.lp(MATCH, WRAP, mt = 12))
-        } else {
-            val countBars = minOf(budgetBars.length(), 3)
-            for (i in 0 until countBars) {
-                val b = budgetBars.optJSONObject(i) ?: continue
-                if (i > 0) budgetCard.addView(k.spacer(14) as View)
-                val name = Ui.optString(b, "categoryName").ifBlank { "Anggaran" }
-                val amount = b.optLong("amountMinor", 0L)
-                val used = b.optLong("usedMinor", 0L)
-                val remaining = b.optLong("remainingMinor", amount - used)
-                val pct = b.optDouble("utilizationPercent", 0.0).toFloat()
-                val top = k.row()
-                top.addView(k.text(name, 14f, k.INK, "bold", maxLines = 1), 0, WRAP, 1f)
-                val sisaLabel = if (remaining >= 0) "Sisa " + Ui.idr(remaining) else "Lewat " + Ui.idr(-remaining)
-                top.addView(k.text(sisaLabel, 12.5f, if (remaining >= 0) k.PRIMARY else k.RED, "semi"))
-                budgetCard.addView(top, MATCH, WRAP)
-                val fill = when {
-                    pct > 100f -> k.RED
-                    pct >= 80f -> k.WARN
-                    else -> k.PRIMARY
-                }
-                budgetCard.addView(k.progress(pct, fill), k.lp(MATCH, k.dp(6), mt = 8))
-                budgetCard.addView(
-                    k.text("${Ui.idr(used)} terpakai dari ${Ui.idr(amount)}", 11.5f, k.MUTED),
-                    MATCH, WRAP, mt = 7,
+            appendLine("Investasi   : ${Ui.idr(investments.optLong("totalMarketValueMinor"))} (tidak masuk saldo)")
+            appendLine("Notifikasi  : ${json.optInt("unreadNotificationCount")} belum dibaca")
+            appendLine("Transaksi terbaru:")
+            for (index in 0 until latest.length()) {
+                val item = latest.optJSONObject(index) ?: continue
+                appendLine(
+                    "  - ${item.optString("type")} ${Ui.idr(item.optLong("amountMinor"))} ${item.optString("description")} [${item.optString("status")}]",
                 )
             }
-            budgetCard.isClickable = true
-            budgetCard.setOnClickListener { host.open(BudgetPage()) }
+            appendLine()
+            appendLine("Raw JSON:")
+            append(result.pretty().take(2000))
         }
-        col.addView(budgetCard, k.lp(MATCH, WRAP, mt = 10))
-
-        // ----- Kantong tabungan -----
-        col.addView(k.spacer(18) as View)
-        col.addView(k.sectionTitle("Kantong tabungan", "Lihat tujuan") { host.open(SavingsPage()) }, MATCH, WRAP)
-        val savingCard = k.card(20f, k.WHITE, 14, 14, k.LINE)
-        val savingItems = savings.optJSONArray("items") ?: JSONArray()
-        if (savings.optBoolean("empty", savingItems.length() == 0) || savingItems.length() == 0) {
-            savingCard.addView(k.text("Belum ada target tabungan", 14f, k.INK, "bold"))
-            savingCard.addView(
-                k.text("Mulai sisihkan uang untuk tujuanmu, sekecil apa pun itu.", 12f, k.MUTED, lineMult = 1.35f),
-                MATCH, WRAP, mt = 4,
-            )
-            savingCard.addView(k.btnSoft("+ Buat target tabungan", 42) { host.open(SavingsTargetFormPage()) }, k.lp(MATCH, WRAP, mt = 12))
-        } else {
-            val countS = minOf(savingItems.length(), 2)
-            for (i in 0 until countS) {
-                val item = savingItems.optJSONObject(i) ?: continue
-                if (i > 0) savingCard.addView(k.spacer(12) as View)
-                val row = k.row()
-                row.addView(k.iconTile(Icons.category(Ui.optString(item, "icon")), k.LIME, k.DARK, 48, 16f, 24), k.lp(k.dp(48), k.dp(48), mr = 12))
-                val c = k.column()
-                val top = k.row()
-                top.addView(k.text(Ui.optString(item, "name"), 14f, k.INK, "bold", maxLines = 1), 0, WRAP, 1f)
-                top.addView(k.text("${item.optDouble("percentage", 0.0).toInt()}%", 12.5f, k.PRIMARY, "bold"))
-                c.addView(top, MATCH, WRAP)
-                val pct = item.optDouble("percentage", 0.0).toFloat()
-                c.addView(k.progress(pct, if (item.optBoolean("reached")) k.GREEN_ACCENT else k.PRIMARY), k.lp(MATCH, k.dp(6), mt = 6))
-                c.addView(
-                    k.text("${Ui.idr(item.optLong("collectedMinor", 0L))} / ${Ui.idr(item.optLong("targetAmountMinor", 0L))}", 11.5f, k.MUTED),
-                    MATCH, WRAP, mt = 6,
-                )
-                row.addView(c, k.lp(0, WRAP, 1f))
-                val id = Ui.optString(item, "id")
-                row.isClickable = true
-                row.setOnClickListener { host.open(SavingsDetailPage.newInstance(id, Ui.optString(item, "name"), Ui.optString(item, "icon"))) }
-                savingCard.addView(row, MATCH, WRAP)
-            }
-        }
-        col.addView(savingCard, k.lp(MATCH, WRAP, mt = 10))
-
-        // ----- Transaksi terbaru -----
-        col.addView(k.spacer(18) as View)
-        col.addView(k.sectionTitle("Transaksi terbaru", "Lihat semua") { host.showTab("activity") }, MATCH, WRAP)
-        val txCard = k.card(20f, k.WHITE, 0, 4, k.LINE)
-        if (latest.length() == 0) {
-            val empty = k.column()
-            empty.setPadding(k.dp(16), k.dp(16), k.dp(16), k.dp(16))
-            empty.addView(k.text("Belum ada transaksi", 14f, k.INK, "bold"))
-            empty.addView(k.text("Transaksi yang kamu catat akan tampil di sini.", 12f, k.MUTED), k.lp(MATCH, WRAP, mt = 4))
-            txCard.addView(empty, MATCH, WRAP)
-        } else {
-            val countT = minOf(latest.length(), 5)
-            for (i in 0 until countT) {
-                val tx = latest.optJSONObject(i) ?: continue
-                txCard.addView(txRow(tx, hide), k.lp(MATCH, WRAP))
-                if (i != countT - 1) {
-                    val d = View(k.ctx)
-                    d.setBackgroundColor(k.LINE)
-                    txCard.addView(d, k.lp(MATCH, 1, ml = 16, mr = 16))
-                }
-            }
-        }
-        col.addView(txCard, k.lp(MATCH, WRAP, mt = 10))
-
-        attachRoot(scroll)
-
-        maybeWarnBudget(budgetBars)
     }
 
-    private fun walletCard(w: JSONObject, hide: Boolean): FrameLayout {
-        val code = Ui.optString(w, "institutionCode").ifBlank { Ui.optString(w, "institutionName") }
-        val (start, end) = Icons.walletGradient(code, Ui.optString(w, "color"))
-        val frame = FrameLayout(k.ctx)
-        frame.background = k.gradientCard(intArrayOf(start, end), 18f).background
-        frame.clipToOutline = true
-        val decor = RingDecorView(k.ctx)
-        decor.ringColor = 0x14FFFFFF
-        frame.addView(decor, FrameLayout.LayoutParams(MATCH, MATCH))
-        val c = k.column()
-        c.setPadding(k.dp(14), k.dp(12), k.dp(14), k.dp(12))
-        val top = k.row()
-        val brand = Ui.optString(w, "institutionName").ifBlank { Ui.optString(w, "name") }
-            .removePrefix("Bank ").replace("Bank ", "").ifBlank { Ui.optString(w, "name") }
-        top.addView(k.text(brand, 14f, k.WHITE, "bold", maxLines = 1), 0, WRAP, 1f)
-        val digits = Ui.optString(w, "accountNumber").filter { it.isDigit() }.takeLast(4)
-        if (digits.isNotEmpty()) top.addView(k.text("•• $digits", 11f, 0xCCFFFFFF.toInt(), "semi"))
-        c.addView(top, MATCH, WRAP)
-        val mid = k.row()
-        mid.setPadding(0, k.dp(8), 0, 0)
-        val chip = FrameLayout(k.ctx)
-        chip.background = k.shape(0x33FFFFFF, 6f)
-        val chipIcon = k.icon(
-            when (Ui.optString(w, "type").uppercase()) {
-                "EWALLET" -> R.drawable.ic_wallet
-                "CASH" -> R.drawable.ic_coin
-                else -> R.drawable.ic_contactless
-            },
-            14, 0xFFF4EBD8.toInt(),
-        )
-        chip.addView(chipIcon, FrameLayout.LayoutParams(k.dp(14), k.dp(14), Gravity.CENTER))
-        mid.addView(chip, k.lp(k.dp(26), k.dp(18), mr = 8))
-        mid.addView(k.text(Ui.optString(w, "name"), 12f, k.WHITE, "semi", maxLines = 1), 0, WRAP, 1f)
-        c.addView(mid, MATCH, WRAP)
-        c.addView(k.spacer(8) as View)
-        val holder = Ui.optString(w, "holderName")
-        if (holder.isNotBlank()) {
-            c.addView(k.text(holder, 10.5f, 0xB3FFFFFF.toInt(), maxLines = 1), MATCH, WRAP)
+    private fun renderInsights(result: ApiResult): String {
+        val json = result.jsonObject()
+        val data = json.optJSONArray("data") ?: JSONArray()
+        val builder = StringBuilder("Insights (${data.length()}):\n")
+        for (index in 0 until data.length()) {
+            val item = data.optJSONObject(index) ?: continue
+            builder.appendLine("- [${item.optString("type")}] ${item.optString("title")}")
+            builder.appendLine("  ${item.optString("body")}")
         }
-        c.addView(
-            k.text(if (hide) "Rp••••••" else Ui.idr(w.optLong("currentBalanceMinor", 0L)), 17f, k.WHITE, "bold", maxLines = 1),
-            MATCH, WRAP, mt = 6,
-        )
-        frame.addView(c, FrameLayout.LayoutParams(MATCH, WRAP))
-        val id = Ui.optString(w, "id")
-        frame.isClickable = true
-        frame.setOnClickListener { host.open(AccountDetailPage.newInstance(id)) }
-        return frame
+        json.optString("disclaimer").takeIf { it.isNotBlank() }?.let { builder.appendLine("\n$it") }
+        return builder.toString()
     }
 
-    private fun txRow(tx: JSONObject, hide: Boolean): LinearLayout {
-        val type = tx.optString("type", "EXPENSE")
-        val cat = tx.optJSONObject("category")
-        val acc = tx.optJSONObject("account")
-        val catColor = try {
-            Color.parseColor(Ui.optString(cat, "color").orEmpty())
-        } catch (_: Exception) {
-            k.PRIMARY
-        }
-        val tint = if (catColor == k.WHITE || catColor == k.BG) k.PRIMARY else catColor
-        val tileBg = k.tintBg(tint, 0.85f)
-        val row = k.row()
-        row.setPadding(k.dp(16), k.dp(12), k.dp(16), k.dp(12))
-        row.addView(k.iconTile(TxFormat.icon(type, Ui.optString(cat, "icon")), tileBg, tint, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
-        val col = k.column()
-        val title = Ui.optString(tx, "description").ifBlank { Ui.optString(cat, "name").orEmpty().ifBlank { "Transaksi" } }
-        col.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1), MATCH, WRAP)
-        val catName = Ui.optString(cat, "name").orEmpty().ifBlank { null }
-        val sub = TxFormat.subtitle(type, Ui.optString(acc, "name"), catName)
-        col.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
-        row.addView(col, k.lp(0, WRAP, 1f))
-        val amount = tx.optLong("amountMinor", 0L)
-        val amountText = if (hide) {
-            if (type.uppercase() == "EXPENSE") "-Rp••••" else "+Rp••••"
-        } else {
-            TxFormat.amount(type, amount)
-        }
-        row.addView(k.text(amountText, 13f, TxFormat.color(type, k), "bold", Gravity.END), k.lp(WRAP, WRAP, ml = 8))
-        return row
-    }
-
-    private fun maybeWarnBudget(budgetBars: JSONArray) {
-        if (host.warnedBudgetThisSession) return
-        var worst: JSONObject? = null
-        for (i in 0 until budgetBars.length()) {
-            val b = budgetBars.optJSONObject(i) ?: continue
-            val pct = b.optDouble("utilizationPercent", 0.0)
-            val status = Ui.optString(b, "status").uppercase()
-            if (pct >= 80.0 || status == "WARNING" || status == "EXCEEDED") {
-                if (worst == null || pct > worst!!.optDouble("utilizationPercent", 0.0)) worst = b
-            }
-        }
-        val bar = worst ?: return
-        host.warnedBudgetThisSession = true
-        val pct = bar.optDouble("utilizationPercent", 0.0)
-        val name = Ui.optString(bar, "categoryName").ifBlank { "kategori" }
-        val over = pct > 100.0 || Ui.optString(bar, "status").uppercase() == "EXCEEDED"
-        val remaining = bar.optLong("remainingMinor", 0L)
-        val title = if (over) "Anggaran $name terlampaui" else "Anggaran $name hampir habis"
-        val message = if (over) {
-            "Kamu sudah memakai ${pct.toInt()}% anggaran $name. Pengeluaran melebihi batas sebesar ${Ui.idr(-remaining)}."
-        } else {
-            "Kamu sudah memakai ${pct.toInt()}% anggaran $name. Sisa ${Ui.idr(remaining)} sampai akhir periode."
-        }
-        val endDate = Ui.formatDate(Ui.optString(bar, "periodEnd").take(10))
-        val suffix = if (endDate != "-") " Periode berakhir $endDate." else ""
-        WarningSheet.show(
-            host = host,
-            title = title,
-            message = message + suffix,
-            percent = pct.toFloat(),
-            primaryLabel = "Kelola anggaran",
-            onPrimary = { host.open(BudgetPage()) },
-            secondaryLabel = "Mengerti",
-        )
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
     }
 }

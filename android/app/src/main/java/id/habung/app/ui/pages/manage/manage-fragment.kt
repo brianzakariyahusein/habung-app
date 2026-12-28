@@ -1,166 +1,180 @@
 package id.habung.app.ui.pages.manage
 
-import id.habung.app.ui.common.add
-import id.habung.app.ui.common.addView
-import id.habung.app.ui.common.addSpace
-
-import android.view.Gravity
+import android.os.Bundle
 import android.view.View
+import androidx.fragment.app.Fragment
+import id.habung.app.MainActivity
 import id.habung.app.R
-import id.habung.app.ui.common.BasePageFragment
-import id.habung.app.ui.common.Chrome
-import id.habung.app.ui.common.Icons
-import id.habung.app.ui.common.MATCH
+import id.habung.app.data.ApiClient
+import id.habung.app.databinding.FragmentManageBinding
 import id.habung.app.ui.common.Ui
-import id.habung.app.ui.common.WRAP
-import id.habung.app.ui.pages.finance.AccountDetailPage
-import id.habung.app.ui.pages.finance.AccountFormPage
-import id.habung.app.ui.pages.finance.BudgetPage
-import id.habung.app.ui.pages.finance.CategoriesPage
-import id.habung.app.ui.pages.finance.InvestmentsPage
-import id.habung.app.ui.pages.finance.SavingsPage
 import org.json.JSONArray
-import org.json.JSONObject
 
-/** Kelola hub: bank & e-wallet accounts + financial plan shortcuts. */
-class ManageFragment : BasePageFragment() {
-    override fun chrome(): Chrome = Chrome.MAIN
-    override fun navTab(): String = "manage"
-    override fun buildView(root: android.widget.FrameLayout) {}
-    private var lastAccounts: JSONArray? = null
-    private var loadingNow = false
+/** Kelola test page. Layout: res/layout/fragment_manage.xml. */
+class ManageFragment : Fragment(R.layout.fragment_manage) {
+    private var _binding: FragmentManageBinding? = null
+    private val binding get() = _binding!!
+    private val host get() = requireActivity() as MainActivity
+    private val api: ApiClient get() = host.api
 
-    override fun reload() {
-        val cached = lastAccounts
-        if (cached == null) {
-            attachRoot(k.scroll(loadingView(), 150, 16, 12))
-        }
-        if (loadingNow) return
-        loadingNow = true
-        apiGet("/accounts", mapOf("limit" to "100")) { res ->
-            loadingNow = false
-            if (res.ok) {
-                val arr = try {
-                    val root = res.body.trim()
-                    if (root.startsWith("[")) JSONArray(root) else res.jsonObject().optJSONArray("data") ?: JSONArray()
-                } catch (_: Exception) {
-                    JSONArray()
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        _binding = FragmentManageBinding.bind(view)
+        val output = binding.manageOutput
+
+        binding.manageLoadAccounts.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/accounts") { result ->
+                val data = result.jsonArray()
+                val builder = StringBuilder("Akun (${data.length()}):\n")
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    builder.appendLine(
+                        "- ${item.optString("name")} [${item.optString("type")}/${item.optString("institutionCode")}] saldo ${Ui.idr(item.optLong("currentBalanceMinor"))} status=${item.optString("status")} version=${item.optInt("version")} nomor=${item.optString("accountNumber")}",
+                    )
+                    builder.appendLine("  id=${item.optString("id")}")
                 }
-                val active = ArrayList<JSONObject>()
-                for (i in 0 until arr.length()) {
-                    val a = arr.optJSONObject(i) ?: continue
-                    if (a.optString("status", "ACTIVE").uppercase() == "ARCHIVED") continue
-                    active.add(a)
-                }
-                lastAccounts = JSONArray(active)
-                render(lastAccounts!!)
-            } else if (lastAccounts == null) {
-                val (scroll, col) = bareScroll(120, 18)
-                col.addView(k.spacer(40) as View)
-                col.addView(errorCard(apiError(res)) { reload() }, MATCH, WRAP)
-                attachRoot(scroll)
-            } else {
-                k.toast("Gagal memperbarui akun: " + apiError(res))
+                builder.toString()
             }
         }
+        binding.manageAddAccount.setOnClickListener { host.manageActions.showCreateAccountDialog() }
+
+        binding.manageLoadCategories.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/categories") { result ->
+                val data = result.jsonArray()
+                val builder = StringBuilder("Kategori (${data.length()}):\n")
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    builder.appendLine(
+                        "- [${item.optString("type")}] ${item.optString("name")} ${if (item.optBoolean("isCustom")) "(khusus)" else "(sistem)"} status=${item.optString("status")}",
+                    )
+                    builder.appendLine("  id=${item.optString("id")}")
+                }
+                builder.toString()
+            }
+        }
+        binding.manageAddCategory.setOnClickListener { host.manageActions.showCreateCategoryDialog() }
+
+        binding.manageLoadBudgets.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/budgets") { result ->
+                val data = result.jsonArray()
+                val builder = StringBuilder("Anggaran (${data.length()}):\n")
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    val category = item.optJSONObject("category")?.optString("name") ?: "-"
+                    builder.appendLine(
+                        "- $category ${item.optString("periodType")} ${Ui.idr(item.optLong("amountMinor"))} status=${item.optString("status")} id=${item.optString("id")}",
+                    )
+                }
+                builder.toString()
+            }
+        }
+        binding.manageBudgetStatus.setOnClickListener {
+            Ui.loadInto(
+                output,
+                api,
+                "GET",
+                "/budgets/status",
+                query = mapOf("period" to "MONTHLY"),
+            ) { result ->
+                val json = result.jsonObject()
+                val summary = json.optJSONObject("summary")
+                val items = json.optJSONArray("items") ?: JSONArray()
+                val builder = StringBuilder("Status ${json.optString("period")}:\n")
+                if (summary != null) {
+                    builder.appendLine(
+                        "Total ${Ui.idr(summary.optLong("totalLimitMinor"))}, terpakai ${Ui.idr(summary.optLong("totalUsedMinor"))}, sisa ${Ui.idr(summary.optLong("remainingMinor"))}, status=${summary.optString("status")}",
+                    )
+                }
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val category = item.optJSONObject("category")?.optString("name") ?: "-"
+                    builder.appendLine(
+                        "- $category: ${Ui.idr(item.optLong("usedMinor"))}/${Ui.idr(item.optLong("amountMinor"))} (${item.optDouble("utilizationPercent")}%) ${item.optString("status")}",
+                    )
+                }
+                builder.toString()
+            }
+        }
+        binding.manageAddBudget.setOnClickListener { host.manageActions.showCreateBudgetDialog() }
+
+        binding.manageLoadSavings.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/savings-goals") { result ->
+                val data = result.jsonArray()
+                val builder = StringBuilder("Target tabungan (${data.length()}):\n")
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    val progress = item.optJSONObject("progress")
+                    builder.appendLine(
+                        "- ${item.optString("name")} ${Ui.idr(progress?.optLong("totalConfirmedMinor") ?: 0)}/${Ui.idr(item.optLong("targetAmountMinor"))} (${progress?.optDouble("percentage") ?: 0.0}%) status=${item.optString("status")}",
+                    )
+                    builder.appendLine(
+                        "  id=${item.optString("id")} estimasi=${progress?.optString("estimatedCompletionDate")} rata2/bulan=${progress?.optLong("averageMonthlyRateMinor")}",
+                    )
+                }
+                builder.toString()
+            }
+        }
+        binding.manageAddSavingsGoal.setOnClickListener { host.manageActions.showCreateSavingsGoalDialog() }
+        binding.manageAddSavingsContribution.setOnClickListener {
+            host.manageActions.showAddSavingsContributionDialog()
+        }
+
+        binding.manageRoutineSummary.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/payment-routines/summary") { result ->
+                val json = result.jsonObject()
+                val bills = json.optJSONArray("nextBills") ?: JSONArray()
+                val builder = StringBuilder(
+                    "Aktif: ${json.optInt("activeCount")}, estimasi/bulan ${Ui.idr(json.optLong("monthlyEstimateMinor"))}, enabled=${json.optBoolean("enabled")}\n",
+                )
+                for (index in 0 until bills.length()) {
+                    val item = bills.optJSONObject(index) ?: continue
+                    builder.appendLine(
+                        "- ${item.optString("name")} ${Ui.idr(item.optLong("amountMinor"))} ${item.optString("periodType")} jatuh tempo ${item.optString("nextDueDate")} id=${item.optString("id")}",
+                    )
+                }
+                builder.toString()
+            }
+        }
+        binding.manageAddRoutine.setOnClickListener { host.manageActions.showCreateRoutineDialog() }
+
+        binding.managePortfolio.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/investments/portfolio") { result ->
+                val json = result.jsonObject()
+                val holdings = json.optJSONArray("holdings") ?: JSONArray()
+                val builder = StringBuilder(
+                    "Portofolio: nilai ${Ui.idr(json.optLong("totalMarketValueMinor"))}, modal ${Ui.idr(json.optLong("totalCostBasisMinor"))}, PnL ${Ui.idr(json.optLong("totalUnrealizedPnlMinor"))}\n",
+                )
+                for (index in 0 until holdings.length()) {
+                    val item = holdings.optJSONObject(index) ?: continue
+                    builder.appendLine(
+                        "- ${item.optString("symbol")} qty=${item.optDouble("quantity")} harga=${item.optDouble("currentPrice")} nilai=${Ui.idr(item.optLong("marketValueMinor"))}",
+                    )
+                }
+                builder.appendLine("\n${json.optString("disclaimer")}")
+                builder.toString()
+            }
+        }
+        binding.manageCatalog.setOnClickListener {
+            Ui.loadInto(output, api, "GET", "/instruments") { result ->
+                val data = result.jsonObject().optJSONArray("data") ?: JSONArray()
+                val builder = StringBuilder("Instrumen (${data.length()}):\n")
+                for (index in 0 until data.length()) {
+                    val item = data.optJSONObject(index) ?: continue
+                    builder.appendLine(
+                        "- ${item.optString("symbol")} ${item.optString("assetType")} harga=${item.optDouble("price")} tradable=${item.optBoolean("isTradable")} id=${item.optString("id")}",
+                    )
+                }
+                builder.toString()
+            }
+        }
+        binding.manageRecordInvestment.setOnClickListener {
+            host.manageActions.showInvestmentTransactionDialog()
+        }
+        binding.manageRawRequest.setOnClickListener { host.debugActions.showRawRequestDialog() }
     }
 
-    private fun render(accounts: JSONArray) {
-        val (scroll, col) = bareScroll(150, 18)
-        scroll.setPadding(0, k.dp(10), 0, k.dp(150))
-        col.setPadding(k.dp(18), 0, k.dp(18), 0)
-        col.addView(k.text("Kelola", 28f, k.INK, "bold"))
-        col.addView(k.text("Atur akun dan rencana finansialmu.", 13f, k.MUTED), k.lp(MATCH, WRAP, mt = 5))
-
-        // ----- Bank & e-wallet -----
-        col.addView(k.spacer(20) as View)
-        val accHeader = k.row()
-        accHeader.addView(k.text("Bank & e-wallet", 19f, k.INK, "bold"), 0, WRAP, 1f)
-        val addChip = k.text("+ Tambah akun", 12f, k.PRIMARY, "semi")
-        addChip.setPadding(k.dp(12), k.dp(7), k.dp(12), k.dp(7))
-        addChip.background = k.rect(k.WHITE, 12f, ripple = true)
-        addChip.isClickable = true
-        addChip.setOnClickListener { host.open(AccountFormPage()) }
-        accHeader.addView(addChip)
-        col.addView(accHeader, k.lp(MATCH, WRAP))
-
-        val accCard = k.card(20f, k.WHITE, 0, 4, k.LINE)
-        if (accounts.length() == 0) {
-            val empty = k.column()
-            empty.setPadding(k.dp(16), k.dp(16), k.dp(16), k.dp(16))
-            empty.addView(k.text("Belum ada akun", 14f, k.INK, "bold"))
-            empty.addView(
-                k.text("Tambahkan rekening bank, e-wallet, atau uang tunai untuk mulai mencatat.", 12f, k.MUTED, lineMult = 1.35f),
-                k.lp(MATCH, WRAP, mt = 4),
-            )
-            empty.addView(k.btnSoft("+ Tambah akun", 42) { host.open(AccountFormPage()) }, k.lp(MATCH, WRAP, mt = 12))
-            accCard.addView(empty, MATCH, WRAP)
-        } else {
-            for (i in 0 until accounts.length()) {
-                val a = accounts.optJSONObject(i) ?: continue
-                val row = k.row()
-                row.setPadding(k.dp(14), k.dp(12), k.dp(10), k.dp(12))
-                row.isClickable = true
-                val type = Ui.optString(a, "type").uppercase()
-                val iconRes = when (type) {
-                    "EWALLET" -> R.drawable.ic_wallet
-                    "CASH" -> R.drawable.ic_coin
-                    "CREDIT" -> R.drawable.ic_card
-                    else -> R.drawable.ic_bank
-                }
-                row.addView(k.iconTile(iconRes, Icons.accountTileBg(Ui.optString(a, "institutionCode")), k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
-                val c = k.column()
-                c.addView(k.text(Ui.optString(a, "name"), 14f, k.INK, "bold", maxLines = 1))
-                val holder = Ui.optString(a, "institutionName").ifBlank { Icons.accountTypeLabel(Ui.optString(a, "type")) }
-                val digits = Ui.optString(a, "accountNumber").filter { it.isDigit() }.takeLast(4)
-                val sub = if (digits.isNotEmpty()) "$holder · •• $digits" else holder
-                c.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
-                row.addView(c, k.lp(0, WRAP, 1f))
-                row.addView(k.text(Ui.idr(a.optLong("currentBalanceMinor", 0L)), 13.5f, k.INK, "bold", Gravity.END), k.lp(WRAP, WRAP, ml = 8))
-                row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 4))
-                val id = Ui.optString(a, "id")
-                row.setOnClickListener { host.open(AccountDetailPage.newInstance(id)) }
-                accCard.addView(row, k.lp(MATCH, WRAP))
-                if (i != accounts.length() - 1) {
-                    val d = View(k.ctx)
-                    d.setBackgroundColor(k.LINE)
-                    accCard.addView(d, k.lp(MATCH, 1, ml = 14, mr = 14))
-                }
-            }
-        }
-        col.addView(accCard, k.lp(MATCH, WRAP, mt = 10))
-
-        // ----- Rencana keuangan -----
-        col.addView(k.spacer(18) as View)
-        col.addView(k.text("Rencana keuangan", 19f, k.INK, "bold"))
-        val planCard = k.card(20f, k.WHITE, 0, 4, k.LINE)
-        data class Plan(val title: String, val subtitle: String, val icon: Int, val bg: Int, val openPage: () -> Unit)
-
-        val plans = listOf(
-            Plan("Anggaran", "Tetapkan batas pengeluaran bulanan", R.drawable.ic_bars, k.TILE_TEAL) { host.open(BudgetPage()) },
-            Plan("Tabungan", "Pantau kemajuan setiap tujuan", R.drawable.ic_savings, k.TILE_AMBER) { host.open(SavingsPage()) },
-            Plan("Investasi", "Lihat nilai portofolio dan alokasi", R.drawable.ic_trending, k.TILE_BLUE) { host.open(InvestmentsPage()) },
-            Plan("Kategori", "Atur kategori pengeluaran", R.drawable.ic_bag, k.SOFT) { host.open(CategoriesPage()) },
-        )
-        plans.forEachIndexed { index, plan ->
-            val row = k.row()
-            row.setPadding(k.dp(14), k.dp(13), k.dp(14), k.dp(13))
-            row.isClickable = true
-            row.addView(k.iconTile(plan.icon, plan.bg, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
-            val c = k.column()
-            c.addView(k.text(plan.title, 14.5f, k.INK, "bold"))
-            c.addView(k.text(plan.subtitle, 11.5f, k.MUTED), k.lp(MATCH, WRAP, mt = 2))
-            row.addView(c, k.lp(0, WRAP, 1f))
-            row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
-            row.setOnClickListener { plan.openPage() }
-            planCard.addView(row, k.lp(MATCH, WRAP))
-            if (index != plans.lastIndex) {
-                val d = View(k.ctx)
-                d.setBackgroundColor(k.LINE)
-                planCard.addView(d, k.lp(MATCH, 1, ml = 14, mr = 14))
-            }
-        }
-        col.addView(planCard, k.lp(MATCH, WRAP, mt = 10))
-        attachRoot(scroll)
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
     }
 }

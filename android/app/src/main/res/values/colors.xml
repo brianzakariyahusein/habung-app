@@ -1,67 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Legacy token names kept so older layouts/styles keep compiling; values now follow the Habung design. -->
-    <color name="habung_primary">#005541</color>
-    <color name="habung_primary_dark">#082E25</color>
-    <color name="habung_accent">#D9F7A0</color>
-    <color name="habung_background">#F7F9F2</color>
+    <color name="habung_primary">#0F766E</color>
+    <color name="habung_primary_dark">#115E59</color>
+    <color name="habung_accent">#F59E0B</color>
+    <color name="habung_background">#F8FAFC</color>
     <color name="habung_surface">#FFFFFF</color>
-    <color name="habung_border">#E1E9DE</color>
-    <color name="habung_text_primary">#132C24</color>
-    <color name="habung_text_secondary">#53675D</color>
+    <color name="habung_border">#CBD5E1</color>
+    <color name="habung_text_primary">#0F172A</color>
+    <color name="habung_text_secondary">#475569</color>
     <color name="habung_text_on_primary">#FFFFFF</color>
-    <color name="habung_text_on_accent">#132C24</color>
-    <color name="habung_danger">#C0392B</color>
-    <color name="habung_nav_inactive">#7C8C85</color>
-    <color name="habung_nav_active">#005541</color>
-    <color name="habung_nav_selected_bg">#EAF2E6</color>
-    <color name="habung_output_bg">#F1F4ED</color>
-    <color name="habung_button_disabled">#94A8A0</color>
+    <color name="habung_text_on_accent">#1F2937</color>
+    <color name="habung_danger">#B91C1C</color>
+    <color name="habung_nav_inactive">#64748B</color>
+    <color name="habung_nav_active">#0F766E</color>
+    <color name="habung_nav_selected_bg">#CCFBF1</color>
+    <color name="habung_output_bg">#F1F5F9</color>
+    <color name="habung_button_disabled">#94A3B8</color>
     <color name="habung_transparent">#00000000</color>
-
-    <!-- Auth design tokens (Figma: Habung App - Auth Page) -->
-    <color name="habung_auth_bg">#F7F9F2</color>
-    <color name="habung_auth_ink">#132C24</color>
-    <color name="habung_auth_muted">#53675D</color>
-    <color name="habung_auth_divider">#E1E9DE</color>
-    <color name="habung_auth_primary">#005541</color>
-    <color name="habung_auth_lime">#D9F7A0</color>
-    <color name="habung_auth_splash_bg">#082E25</color>
-    <color name="habung_auth_splash_tagline">#C9E7D4</color>
-
-    <!-- App-wide design tokens (Figma: Habung App - GDGOC IPB) -->
-    <color name="hb_bg">#F7F9F2</color>
-    <color name="hb_white">#FFFFFF</color>
-    <color name="hb_ink">#132C24</color>
-    <color name="hb_muted">#53675D</color>
-    <color name="hb_line">#E1E9DE</color>
-    <color name="hb_primary">#005541</color>
-    <color name="hb_dark">#082E25</color>
-    <color name="hb_dark_card_line">#1F4A3E</color>
-    <color name="hb_lime">#D9F7A0</color>
-    <color name="hb_soft">#EAF2E6</color>
-    <color name="hb_soft_strong">#C9E7D4</color>
-    <color name="hb_chip_border">#DDE7DD</color>
-    <color name="hb_green">#1F8A4C</color>
-    <color name="hb_green_accent">#00875F</color>
-    <color name="hb_red">#DD4725</color>
-    <color name="hb_danger">#C0392B</color>
-    <color name="hb_blue">#2F5FA8</color>
-    <color name="hb_blue_soft">#E4EBF7</color>
-    <color name="hb_blue_tile">#E7EEFA</color>
-    <color name="hb_warn">#E0A526</color>
-    <color name="hb_warn_dark">#A8610A</color>
-    <color name="hb_warn_soft">#FDF1D6</color>
-    <color name="hb_tile_neutral">#F1F4ED</color>
-    <color name="hb_tile_teal">#DEF3ED</color>
-    <color name="hb_tile_amber">#F4EBD8</color>
-    <color name="hb_tile_red">#FBE5E0</color>
-    <color name="hb_tile_blue">#E4ECF9</color>
-    <color name="hb_toggle_off">#C9D5CD</color>
-    <color name="hb_nav_inactive">#7C8C85</color>
-    <color name="hb_handle">#CBD8D0</color>
-    <color name="hb_scrim">#66101814</color>
-    <color name="hb_ai_btn">#E1EFE1</color>
-    <color name="hb_ai_btn_border">#6F9F90</color>
-    <color name="hb_progress_track">#E3EDE4</color>
 </resources>

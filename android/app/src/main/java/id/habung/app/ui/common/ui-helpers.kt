@@ -13,12 +13,6 @@ import id.habung.app.ui.components.FormDialog
 import id.habung.app.ui.components.FormField
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -168,90 +162,5 @@ object Ui {
         return (0 until array.length()).mapNotNull { index ->
             array.optString(index).takeIf { it.isNotBlank() }
         }.toSet()
-    }
-
-    // ---------- formatting helpers for the redesigned UI ----------
-
-    /** Date pattern chosen in Profile > Pengaturan aplikasi (default "DD MMM YYYY"). */
-    @Volatile
-    var dateStyle: String = "dd MMM yyyy"
-
-    val MONTHS_FULL = arrayOf(
-        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-        "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-    )
-
-    fun parseDate(value: String?): LocalDate? {
-        if (value.isNullOrBlank()) return null
-        return try {
-            val head = value.take(10)
-            if (head.length == 10 && head[4] == '-' && head[7] == '-') LocalDate.parse(head) else null
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    fun formatDate(value: String?, pattern: String = dateStyle): String {
-        val date = parseDate(value) ?: return "-"
-        return formatDate(date, pattern)
-    }
-
-    fun formatDate(date: LocalDate, pattern: String = dateStyle): String =
-        date.format(DateTimeFormatter.ofPattern(pattern, Locale("id", "ID")))
-
-    /** Full Indonesian date, e.g. "21 Desember 2026". */
-    fun formatDateFull(date: LocalDate): String = formatDate(date, "dd MMMM yyyy")
-
-    fun today(): LocalDate = LocalDate.now()
-
-    /** ISO-8601 instant for a date at the current local time (occurredAt fields). */
-    fun isoForDate(date: LocalDate): String =
-        date.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toString()
-
-    /** ISO-8601 offset start/end boundaries used by GET /transactions from/to filters. */
-    fun startOfDayIso(date: LocalDate): String =
-        date.atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-
-    fun endOfMonthIso(date: LocalDate): String =
-        date.withDayOfMonth(date.lengthOfMonth()).atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toOffsetDateTime()
-            .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-
-    fun nowIso(): String = Instant.now().toString()
-
-    fun signedIdr(value: Long, plus: Boolean = value > 0): String {
-        val sign = when {
-            value < 0 -> "-"
-            plus -> "+"
-            else -> ""
-        }
-        return sign + idr(Math.abs(value))
-    }
-
-    /** Compact rupiah for tight spaces: 1500000000 -> "Rp1,50 M", 1250000 -> "Rp1,25 jt". */
-    fun idrCompact(value: Long): String {
-        val abs = Math.abs(value)
-        return when {
-            abs >= 1_000_000_000_000L -> "Rp" + "%.2f".format(Locale("id", "ID"), value / 1e12).replace('.', ',') + " T"
-            abs >= 1_000_000_000L -> "Rp" + "%.2f".format(Locale("id", "ID"), value / 1e9).replace('.', ',') + " M"
-            abs >= 1_000_000L -> "Rp" + "%.2f".format(Locale("id", "ID"), value / 1e6).replace('.', ',') + " jt"
-            else -> idr(value)
-        }
-    }
-
-    fun percent(value: Double): String = String.format(Locale("id", "ID"), "%.0f%%", value)
-
-    fun percentDecimal(value: Double): String =
-        String.format(Locale("id", "ID"), "%+.2f%%", value).replace('.', ',')
-
-    fun doublePercent(value: Double): String =
-        ("%.2f".format(Locale("id", "ID"), value).replace('.', ',')).trimEnd('0').trimEnd(',') + "%"
-
-    fun optString(obj: JSONObject?, key: String): String {
-        val v = obj?.opt(key)
-        return if (v == null || v == JSONObject.NULL) "" else v.toString()
-    }
-
-    fun trimZeros(v: Double): String {
-        return if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
     }
 }

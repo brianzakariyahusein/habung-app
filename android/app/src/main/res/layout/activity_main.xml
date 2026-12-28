@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/hb_bg">
+    android:background="@color/habung_background">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -20,50 +19,20 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
+
+        <id.habung.app.ui.components.BottomNavView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </LinearLayout>
 
-    <id.habung.app.ui.components.BottomNavView
-        android:id="@+id/bottomNav"
-        android:layout_width="match_parent"
-        android:layout_height="80dp"
-        android:layout_gravity="bottom"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="10dp" />
-
-    <LinearLayout
+    <Button
         android:id="@+id/chatFab"
+        style="@style/Widget.Habung.Button.Floating"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="98dp"
-        android:background="@drawable/bg_chat_fab"
-        android:clickable="true"
-        android:elevation="8dp"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
-
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_sparkle"
-            android:tint="@color/hb_ink" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:fontFamily="@font/plus_jakarta_sans_semibold"
-            android:includeFontPadding="false"
-            android:text="@string/action_chat_ai"
-            android:textColor="@color/hb_ink"
-            android:textSize="13sp" />
-    </LinearLayout>
+        android:layout_marginEnd="@dimen/space_md"
+        android:layout_marginBottom="64dp"
+        android:text="@string/action_chat_ai" />
 </FrameLayout>
