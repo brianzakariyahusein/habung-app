@@ -85,8 +85,17 @@ android/
 - **Shell:** `MainActivity` owns `activity_main.xml` (brand top bar, page container, floating bottom
   nav pill, lime Chat AI pill) and applies system-bar insets edge-to-edge. Pages declare their chrome
   via `BasePageFragment.chrome()`: `MAIN` (top bar + nav + Chat AI pill), `SUB_NAV` (own back header +
-  nav), `SUB_BARE` (own back header only, e.g. bank detail/import/success). The FAB "+" opens
-  `TransactionSheets.showChooser`.
+  nav), `SUB_BARE` (own back header only, e.g. bank detail/import/success). The bottom nav follows
+  the Figma `Navbar-Component` (375×60 pill with 1dp `hb_line` border and 30dp radius, 8dp side
+  insets, 12dp bottom margin); its "+" button is a 46dp primary circle with a 2dp white ring,
+  centred on the top edge of the pill and protruding 15dp above it. Per the Figma navigation spec,
+  tapping "+" opens a radial quick menu: three round white buttons appear around the "+"
+  (**Penambahan uang** → `INCOME`, **Transfer antar akun** → `TRANSFER`, **Pengeluaran uang** →
+  `EXPENSE`, each opening `TransactionSheets.showForm`), while the "+" itself turns into a lime
+  sparkle AI button that opens Chat AI. Tapping the scrim, a nav tab, or Back closes the menu.
+  The Chat AI pill is hidden at the top of a page and only fades in
+  once the page's main `ScrollView` is scrolled down (48dp threshold) on `MAIN`/`SUB_NAV` pages; it
+  fades out again when the page returns to the top or the page changes.
 - **Pages (`ui/pages/<fitur>/`):** each page extends `BasePageFragment`, builds its view in code with
   the kit inside a scroll container, loads real API data through `apiGet`/`apiCall`, and shows loading,
   error-with-retry, or empty states. Returning to a page refetches its data.
@@ -116,7 +125,11 @@ android/
   phones / large font scales the layout stacks vertically.
 - **Kelola:** hub to Dompet saya (accounts, detail, edit, add card, import, success), Kategori
   (expense categories, icon/color picker), Anggaran (list, form, detail, delete), Tabungan (goals,
-  new target, detail, add contribution), and Pembayaran rutin.
+  new target, detail, add contribution), and Pembayaran rutin. On **Tambah kartu baru** the
+  "Bank atau penyedia" field is a searchable dropdown (`Kit.searchPicker`): tapping it opens a bottom
+  sheet with a search box and the `/catalogs/institutions` list (bank/e-wallet name, type, code,
+  brand colour); picking an e-wallet also switches Jenis kartu to E-wallet, and a query that is not
+  in the catalog can still be used as a custom provider.
 - **Profil:** identity hero, Akun (Edit profil, Keamanan), Preferensi (Notifikasi, Preferensi AI,
   Tampilan, Privasi, Pengaturan aplikasi), plus logout / logout all / delete account and CSV export.
 - **Chat AI:** greeting + suggestion cards, message thread, explicit confirm/discard for transaction

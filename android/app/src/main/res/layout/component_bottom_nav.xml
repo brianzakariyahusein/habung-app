@@ -4,11 +4,8 @@
     <LinearLayout
         android:id="@+id/navPill"
         android:layout_width="match_parent"
-        android:layout_height="72dp"
+        android:layout_height="60dp"
         android:layout_gravity="bottom"
-        android:layout_marginStart="12dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="12dp"
         android:background="@drawable/bg_nav_pill"
         android:baselineAligned="false"
         android:elevation="10dp"

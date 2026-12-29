@@ -107,7 +107,11 @@ class AccountFormPage : BasePageFragment() {
     private var type = "DEBIT"
     private var colorHex = colorsList.first().hex
     private var iconKey = iconKeys.first()
-    private var institutions: List<Pair<String, String>> = emptyList() // code to name
+    private data class Institution(val code: String, val name: String, val type: String, val color: String)
+    private var institutions: List<Institution> = emptyList()
+    private var institutionsLoaded = false
+    private var providerCode: String? = null
+    private var providerName: String = ""
 
     override fun reload() {
         val (scroll, col) = bareScroll(40, 20)
@@ -125,7 +129,6 @@ class AccountFormPage : BasePageFragment() {
         col.addView(previewHolder, k.lp(MATCH, WRAP))
 
         // fields
-        val providerField = k.field("Contoh: BCA")
         val nameField = k.field("Contoh: Kartu harian")
         val holderField = k.field("Contoh: Sarah Wijaya")
         val balanceField = k.amountField()
@@ -133,9 +136,25 @@ class AccountFormPage : BasePageFragment() {
         val typeChips = ArrayList<Pair<String, android.widget.TextView>>()
 
         fun typeLabel(): String = typeOptions.firstOrNull { it.first == type }?.second ?: "Debit"
+        fun styleTypeChips() {
+            typeChips.forEach { (cid, ctv) ->
+                val sel = cid == type
+                ctv.background = k.rect(if (sel) k.SOFT_STRONG else k.WHITE, 12f, if (sel) 0xFF9CC7B5.toInt() else k.LINE, 1f, ripple = true)
+                ctv.setTextColor(if (sel) k.INK else k.PRIMARY)
+            }
+        }
+
+        // "Bank atau penyedia" is a searchable dropdown backed by /catalogs/institutions.
+        val providerPicker = k.searchPicker("Pilih bank atau penyedia", "Pilih bank atau penyedia")
+        providerPicker.allowCustom = true
+        providerPicker.searchHint = "Cari bank atau e-wallet…"
+        providerPicker.emptyText = "Bank atau penyedia tidak ditemukan."
+        providerPicker.customLabel = { "Gunakan \"$it\"" }
+        providerPicker.onRequestOptions = { ready -> loadInstitutions { ready(searchOptions()) } }
+        if (providerName.isNotBlank()) providerPicker.select(providerCode ?: "", providerName)
 
         fun renderPreview() {
-            val provider = providerField.text.ifBlank { "BANK / PENYEDIA" }
+            val provider = providerName.ifBlank { "BANK / PENYEDIA" }
             val name = nameField.text
             val holder = holderField.text
             val balance = balanceField.text.toLongOrNull() ?: 0L
@@ -145,6 +164,23 @@ class AccountFormPage : BasePageFragment() {
                 walletCardView(k, provider, name, holder, balance, typeLabel(), iconKey, colors, ""),
                 FrameLayout.LayoutParams(MATCH, WRAP),
             )
+        }
+
+        providerPicker.onPick = { key, label ->
+            if (key.isBlank()) {
+                // Custom provider typed by the user (not in the catalog).
+                providerCode = null
+                providerName = label
+            } else {
+                val inst = institutions.firstOrNull { it.code == key }
+                providerCode = key
+                providerName = inst?.name ?: label
+                if (inst != null && inst.type.equals("EWALLET", true)) {
+                    type = "EWALLET"
+                    styleTypeChips()
+                }
+            }
+            renderPreview()
         }
 
         // "Detail kartu" heading with sample button
@@ -168,11 +204,7 @@ class AccountFormPage : BasePageFragment() {
             tv.isClickable = true
             tv.setOnClickListener {
                 type = code
-                typeChips.forEach { (cid, ctv) ->
-                    val sel = cid == type
-                    ctv.background = k.rect(if (sel) k.SOFT_STRONG else k.WHITE, 12f, if (sel) 0xFF9CC7B5.toInt() else k.LINE, 1f, ripple = true)
-                    ctv.setTextColor(if (sel) k.INK else k.PRIMARY)
-                }
+                styleTypeChips()
                 renderPreview()
             }
             typeChips.add(code to tv)
@@ -181,7 +213,7 @@ class AccountFormPage : BasePageFragment() {
         col.addView(typeRow, k.lp(MATCH, WRAP))
 
         col.addView(k.fieldLabel("Bank atau penyedia"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
-        col.addView(providerField.root, k.lp(MATCH, WRAP))
+        col.addView(providerPicker.root, k.lp(MATCH, WRAP))
         col.addView(k.fieldLabel("Nama kartu"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
         col.addView(nameField.root, k.lp(MATCH, WRAP))
 
@@ -255,11 +287,7 @@ class AccountFormPage : BasePageFragment() {
         attachRoot(scroll)
 
         // init visual selections
-        typeChips.forEach { (code, tv) ->
-            val sel = code == type
-            tv.background = k.rect(if (sel) k.SOFT_STRONG else k.WHITE, 12f, if (sel) 0xFF9CC7B5.toInt() else k.LINE, 1f, ripple = true)
-            tv.setTextColor(if (sel) k.INK else k.PRIMARY)
-        }
+        styleTypeChips()
         swatches.forEach { (hex, view) ->
             val sel = hex == colorHex
             view.background = k.circleBg(k.color(hex), 34, if (sel) k.INK else null, 2f)
@@ -276,7 +304,6 @@ class AccountFormPage : BasePageFragment() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) { renderPreview() }
         }
-        providerField.edit.addTextChangedListener(watcher)
         nameField.edit.addTextChangedListener(watcher)
         holderField.edit.addTextChangedListener(watcher)
         balanceField.edit.addTextChangedListener(watcher)
@@ -293,35 +320,30 @@ class AccountFormPage : BasePageFragment() {
             } catch (_: Exception) {
             }
         }
-        // institution catalog for mapping provider -> institutionCode
-        apiGet("/catalogs/institutions") { res ->
-            if (!res.ok) return@apiGet
-            val list = ArrayList<Pair<String, String>>()
-            try {
-                val arr = res.jsonObject().optJSONArray("data") ?: JSONArray()
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    list.add(Ui.optString(o, "code") to Ui.optString(o, "name"))
-                }
-            } catch (_: Exception) {
+        // institution catalog for the searchable "Bank atau penyedia" dropdown (and provider -> code)
+        loadInstitutions {
+            providerPicker.updateOptions(searchOptions())
+            val inst = providerCode?.let { code -> institutions.firstOrNull { it.code == code } }
+            if (inst != null && providerName != inst.name) {
+                providerName = inst.name
+                providerPicker.select(inst.code, inst.name)
+                renderPreview()
             }
-            institutions = list
         }
 
         var saving = false
         fun fillSample() {
-            providerField.setText("BCA")
+            val bca = institutions.firstOrNull { it.code == "BCA" }
+            providerCode = bca?.code ?: "BCA"
+            providerName = bca?.name ?: "BCA"
+            providerPicker.select(providerCode, providerName)
             nameField.setText("Kartu harian")
             if (holderField.text.isBlank()) holderField.setText("Sarah Wijaya")
             balanceField.setText("750000")
             type = "DEBIT"
             colorHex = colorsList.first().hex
             iconKey = iconKeys.first()
-            typeChips.forEach { (cid, ctv) ->
-                val sel = cid == type
-                ctv.background = k.rect(if (sel) k.SOFT_STRONG else k.WHITE, 12f, if (sel) 0xFF9CC7B5.toInt() else k.LINE, 1f, ripple = true)
-                ctv.setTextColor(if (sel) k.INK else k.PRIMARY)
-            }
+            styleTypeChips()
             swatches.forEach { (hex, view) ->
                 val sel = hex == colorHex
                 view.background = k.circleBg(k.color(hex), 34, if (sel) k.INK else null, 2f)
@@ -339,16 +361,16 @@ class AccountFormPage : BasePageFragment() {
 
         saveBtn.setOnClickListener {
             if (saving) return@setOnClickListener
-            val provider = providerField.text
+            val provider = providerName.trim()
             val name = nameField.text
             val holder = holderField.text
             val balance = balanceField.text.toLongOrNull() ?: 0L
-            if (provider.isBlank()) { k.toast("Isi bank atau penyedia"); return@setOnClickListener }
+            if (provider.isBlank()) { k.toast("Pilih bank atau penyedia"); return@setOnClickListener }
             if (name.isBlank()) { k.toast("Isi nama kartu"); return@setOnClickListener }
             if (balance < 0) { k.toast("Saldo awal tidak boleh negatif"); return@setOnClickListener }
-            val match = institutions.firstOrNull { it.second.equals(provider, true) || it.first.equals(provider, true) || it.second.contains(provider, true) }
-            val code = match?.first ?: provider.uppercase().replace(Regex("[^A-Z0-9]"), "").take(12)
-            val instName = match?.second ?: provider
+            val match = providerCode?.let { code -> institutions.firstOrNull { it.code == code } }
+            val code = match?.code ?: provider.uppercase().replace(Regex("[^A-Z0-9]"), "").take(12)
+            val instName = match?.name ?: provider
             saving = true
             saveBtn.isEnabled = false
             saveBtn.alpha = 0.6f
@@ -385,6 +407,60 @@ class AccountFormPage : BasePageFragment() {
                     k.toast("Gagal menyimpan kartu: " + apiError(res))
                 }
             }
+        }
+    }
+
+    /** Catalog rows for the searchable "Bank atau penyedia" dropdown. */
+    private fun searchOptions(): List<Kit.SearchOption> = institutions.map { inst ->
+        val ewallet = inst.type.equals("EWALLET", true)
+        val cash = inst.code == "CASH"
+        val typeLabelValue = when {
+            ewallet -> "E-wallet"
+            cash -> "Tunai"
+            else -> "Bank"
+        }
+        val iconRes = when {
+            cash -> R.drawable.ic_coin
+            ewallet -> R.drawable.ic_wallet
+            else -> R.drawable.ic_bank
+        }
+        Kit.SearchOption(
+            key = inst.code,
+            label = inst.name,
+            subtitle = "$typeLabelValue · ${inst.code}",
+            iconRes = iconRes,
+            tint = inst.color.takeIf { it.isNotBlank() }?.let { k.color(it) },
+        )
+    }
+
+    /** Loads /catalogs/institutions once; [onDone] runs on the main thread with data cached. */
+    private fun loadInstitutions(onDone: (() -> Unit)? = null) {
+        if (institutionsLoaded) {
+            onDone?.invoke()
+            return
+        }
+        apiGet("/catalogs/institutions") { res ->
+            if (!res.ok) {
+                onDone?.invoke()
+                return@apiGet
+            }
+            val list = ArrayList<Institution>()
+            try {
+                val arr = res.jsonObject().optJSONArray("data") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val code = Ui.optString(o, "code")
+                    val name = Ui.optString(o, "name")
+                    if (code.isBlank() || name.isBlank()) continue
+                    list.add(Institution(code, name, Ui.optString(o, "type"), Ui.optString(o, "color")))
+                }
+            } catch (_: Exception) {
+            }
+            if (list.isNotEmpty()) {
+                institutions = list
+                institutionsLoaded = true
+            }
+            onDone?.invoke()
         }
     }
 }

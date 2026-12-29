@@ -42,6 +42,8 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
     private var loadedVersion = -1L
     private var aliveFlag = false
     private var rootContainer: FrameLayout? = null
+    /** Scroll container currently attached by [attachRoot]; drives the Chat AI pill reveal. */
+    private var chatFabScroll: android.widget.ScrollView? = null
 
     /** True once the current view hierarchy has been built by [reload]; reset when the view is recreated. */
     protected var built: Boolean = false
@@ -78,6 +80,25 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
         val root = rootContainer ?: return
         root.removeAllViews()
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+        bindChatFabScroll(scroll)
+    }
+
+    /** Re-evaluates the Chat AI pill after the page scrolls; it only shows once scrolled down. */
+    private fun bindChatFabScroll(scroll: View) {
+        chatFabScroll = null
+        val sv = when (scroll) {
+            is android.widget.ScrollView -> scroll
+            else -> null
+        } ?: return
+        chatFabScroll = sv
+        host.resetChatFabReveal()
+        val threshold = k.dp(CHAT_FAB_REVEAL_DP)
+        sv.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            if (alive && chatFabScroll === sv) host.onPageScrollChanged(scrollY > threshold)
+        }
+        sv.post {
+            if (alive && chatFabScroll === sv) host.onPageScrollChanged(sv.scrollY > threshold)
+        }
     }
 
     override fun onResume() {
@@ -87,10 +108,16 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
             reload()
         }
         host.refreshChrome()
+        // Returning to an already-built page keeps its scroll position, so restore the Chat AI
+        // pill if the page is still scrolled down.
+        chatFabScroll?.let { sv ->
+            sv.post { if (alive && chatFabScroll === sv) host.onPageScrollChanged(sv.scrollY > k.dp(CHAT_FAB_REVEAL_DP)) }
+        }
     }
 
     override fun onDestroyView() {
         aliveFlag = false
+        chatFabScroll = null
         // Views are destroyed when another page is pushed on top; force a full reload when we return.
         loadedVersion = -1L
         super.onDestroyView()
@@ -203,5 +230,10 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
         layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL }
         gravity = Gravity.CENTER
         return this
+    }
+
+    companion object {
+        /** Scroll distance (dp) after which the Chat AI pill is revealed on a page. */
+        const val CHAT_FAB_REVEAL_DP = 48
     }
 }

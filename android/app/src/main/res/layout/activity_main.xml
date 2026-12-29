@@ -25,11 +25,11 @@
     <id.habung.app.ui.components.BottomNavView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
-        android:layout_height="80dp"
+        android:layout_height="75dp"
         android:layout_gravity="bottom"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="10dp" />
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginBottom="12dp" />
 
     <LinearLayout
         android:id="@+id/chatFab"
@@ -37,13 +37,14 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="12dp"
-        android:layout_marginBottom="98dp"
+        android:layout_marginBottom="86dp"
         android:background="@drawable/bg_chat_fab"
         android:clickable="true"
         android:elevation="8dp"
         android:focusable="true"
         android:gravity="center_vertical"
         android:orientation="horizontal"
+        android:visibility="gone"
         android:paddingStart="16dp"
         android:paddingTop="10dp"
         android:paddingEnd="16dp"

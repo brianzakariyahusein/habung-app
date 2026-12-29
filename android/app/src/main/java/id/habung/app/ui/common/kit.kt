@@ -675,6 +675,238 @@ class Kit(val ctx: Context) {
         return p
     }
 
+    /** One row of a [searchPicker] dropdown: [key] is the stored value, [label] is what the user sees. */
+    data class SearchOption(
+        val key: String,
+        val label: String,
+        val subtitle: String = "",
+        val iconRes: Int? = null,
+        val tint: Int? = null,
+    )
+
+    /**
+     * Dropdown field with a searchable bottom sheet: tapping the field opens a list that the user
+     * can filter by typing. Built for long catalogs such as banks and e-wallets.
+     */
+    inner class SearchPickerField(val root: LinearLayout) {
+        val valueView: TextView = text("", 14f, MUTED, "regular", maxLines = 1)
+        var options: List<SearchOption> = emptyList()
+        var selectedKey: String? = null
+        var selectedLabel: String? = null
+        var placeholder: String = ""
+        var title: String = ""
+        var searchHint: String = "Cari…"
+        var emptyText: String = "Tidak ada pilihan yang cocok."
+        /** When true, a typed query with no exact match can still be picked as a custom value. */
+        var allowCustom: Boolean = false
+        var customLabel: (String) -> String = { "Gunakan \"$it\"" }
+        var onPick: ((String, String) -> Unit)? = null
+        /** Lets the host load [options] lazily when the sheet is opened before data arrives. */
+        var onRequestOptions: (((List<SearchOption>) -> Unit) -> Unit)? = null
+
+        fun updateOptions(opts: List<SearchOption>) {
+            options = opts
+            if (selectedKey != null) {
+                val match = opts.firstOrNull { it.key == selectedKey }
+                if (match != null) {
+                    selectedLabel = match.label
+                    render()
+                }
+            }
+        }
+
+        fun select(key: String?, label: String?) {
+            selectedKey = key
+            selectedLabel = label
+            render()
+        }
+
+        fun setHint(text: String) {
+            placeholder = text
+            if (selectedLabel == null) render()
+        }
+
+        private fun render() {
+            val lbl = selectedLabel
+            valueView.text = lbl ?: placeholder
+            valueView.setTextColor(if (lbl != null) INK else MUTED)
+        }
+
+        fun showPicker() {
+            val sheet = bottomSheet()
+            val content = sheet.content
+            content.setPadding(dp(20), 0, dp(20), dp(18))
+            content.addView(text(title.ifBlank { placeholder }, 20f, INK, "bold"), LinearLayout.LayoutParams(MATCH, WRAP))
+            content.addView(text("Ketik untuk mencari, lalu pilih dari daftar.", 12.5f, MUTED), lp(MATCH, WRAP, mt = 3, mb = 12))
+
+            // Search box (pinned above the results)
+            val searchRow = row(Gravity.CENTER_VERTICAL, WHITE, 14, 0, 14f)
+            searchRow.background = shape(WHITE, 14f, LINE, 1f)
+            searchRow.minimumHeight = dp(50)
+            searchRow.setPadding(dp(14), 0, dp(12), 0)
+            searchRow.addView(icon(R.drawable.ic_search, 18, MUTED), lp(dp(18), dp(18), mr = 8))
+            val search = EditText(ctx)
+            search.hint = searchHint
+            search.textSize = 14f
+            search.setTextColor(INK)
+            search.setHintTextColor(MUTED)
+            search.typeface = font("regular")
+            search.includeFontPadding = false
+            search.background = null
+            search.setPadding(0, 0, 0, 0)
+            search.isSingleLine = true
+            search.inputType = InputType.TYPE_CLASS_TEXT
+            searchRow.addView(search, LinearLayout.LayoutParams(0, WRAP, 1f))
+            content.addView(searchRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
+            // Results list (its own scroll area so the search box stays pinned)
+            val listCol = column()
+            val listScroll = ScrollView(ctx)
+            listScroll.isVerticalScrollBarEnabled = false
+            listScroll.overScrollMode = View.OVER_SCROLL_NEVER
+            listScroll.addView(listCol, ViewGroup.LayoutParams(MATCH, WRAP))
+            content.addView(listScroll, LinearLayout.LayoutParams(MATCH, dp(58)).apply { topMargin = dp(8) })
+
+            fun choose(key: String, label: String) {
+                select(key, label)
+                onPick?.invoke(key, label)
+                sheet.dismiss()
+            }
+
+            fun optionRow(
+                label: String,
+                subtitle: String,
+                iconRes: Int?,
+                tint: Int?,
+                selected: Boolean,
+                showCheck: Boolean,
+                onClick: () -> Unit,
+            ): LinearLayout {
+                val r = row(Gravity.CENTER_VERTICAL)
+                r.minimumHeight = dp(58)
+                r.setPadding(dp(2), dp(8), dp(2), dp(8))
+                r.isClickable = true
+                val tintColor = tint ?: PRIMARY
+                val tileBg = if (tint != null) tintBg(tintColor, 0.85f) else SOFT
+                r.addView(iconTile(iconRes ?: R.drawable.ic_bank, tileBg, tintColor, 40, 12f, 20), lp(dp(40), dp(40), mr = 12))
+                val c = column()
+                c.addView(text(label, 14.5f, INK, "bold", maxLines = 1))
+                if (subtitle.isNotBlank()) {
+                    c.addView(text(subtitle, 11.5f, MUTED, maxLines = 1), lp(MATCH, WRAP, mt = 2))
+                }
+                r.addView(c, lp(0, WRAP, 1f))
+                if (showCheck && selected) r.addView(icon(R.drawable.ic_check, 18, PRIMARY), lp(dp(18), dp(18), ml = 8))
+                r.setOnClickListener { onClick() }
+                return r
+            }
+
+            var loadingOptions = false
+            fun renderList() {
+                val q = search.text?.toString()?.trim().orEmpty()
+                val tokens = q.lowercase().split(' ').filter { it.isNotBlank() }
+                fun matches(o: SearchOption): Boolean {
+                    if (tokens.isEmpty()) return true
+                    val hay = (o.label + " " + o.key + " " + o.subtitle).lowercase()
+                    return tokens.all { hay.contains(it) }
+                }
+                listCol.removeAllViews()
+                var rows = 0
+                val filtered = options.filter(::matches)
+                filtered.forEach { o ->
+                    listCol.addView(
+                        optionRow(o.label, o.subtitle, o.iconRes, o.tint, selected = o.key == selectedKey, showCheck = true) {
+                            choose(o.key, o.label)
+                        },
+                        LinearLayout.LayoutParams(MATCH, WRAP),
+                    )
+                    rows++
+                }
+                if (allowCustom && q.isNotEmpty() && filtered.none { it.label.equals(q, true) || it.key.equals(q, true) }) {
+                    listCol.addView(
+                        optionRow(
+                            customLabel(q),
+                            "Pakai \"$q\" sebagai nama penyedia",
+                            R.drawable.ic_plus,
+                            null,
+                            selected = selectedKey.isNullOrBlank() && selectedLabel.equals(q, true),
+                            showCheck = false,
+                        ) { choose("", q) },
+                        LinearLayout.LayoutParams(MATCH, WRAP),
+                    )
+                    rows++
+                }
+                if (rows == 0) {
+                    val message = when {
+                        loadingOptions -> "Memuat daftar…"
+                        options.isEmpty() -> "Daftar belum tersedia. Ketik untuk memakai nama sendiri."
+                        else -> emptyText
+                    }
+                    val tv = text(message, 13f, MUTED, gravity = Gravity.CENTER, lineMult = 1.3f)
+                    tv.setPadding(dp(8), dp(26), dp(8), dp(26))
+                    listCol.addView(tv, LinearLayout.LayoutParams(MATCH, WRAP))
+                    rows = 2
+                }
+                val wanted = dp(58 * minOf(rows, 5) + 4)
+                val params = listScroll.layoutParams
+                if (params.height != wanted) {
+                    params.height = wanted
+                    listScroll.layoutParams = params
+                }
+            }
+
+            search.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    renderList()
+                    sheet.scroll.scrollTo(0, 0)
+                }
+            })
+
+            renderList()
+            if (options.isEmpty() && onRequestOptions != null) {
+                loadingOptions = true
+                renderList()
+                onRequestOptions?.invoke { loaded ->
+                    loadingOptions = false
+                    if (loaded.isNotEmpty()) options = loaded
+                    if (selectedKey != null) {
+                        options.firstOrNull { it.key == selectedKey }?.let {
+                            selectedLabel = it.label
+                            render()
+                        }
+                    }
+                    renderList()
+                }
+            }
+
+            sheet.dialog.window?.setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE,
+            )
+            sheet.show()
+            search.requestFocus()
+        }
+    }
+
+    fun searchPicker(placeholder: String, title: String = "", onPick: ((String, String) -> Unit)? = null): SearchPickerField {
+        val root = row(Gravity.CENTER_VERTICAL, WHITE, 16, 0, 14f)
+        root.background = shape(WHITE, 14f, LINE, 1f)
+        root.minimumHeight = dp(50)
+        root.isClickable = true
+        root.isFocusable = true
+        val p = SearchPickerField(root)
+        p.placeholder = placeholder
+        p.title = title.ifBlank { placeholder }
+        p.onPick = onPick
+        p.valueView.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+        p.valueView.ellipsize = android.text.TextUtils.TruncateAt.END
+        root.addView(p.valueView)
+        root.addView(icon(R.drawable.ic_chevron_down, 18, PRIMARY), LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+        p.setHint(placeholder)
+        root.setOnClickListener { p.showPicker() }
+        return p
+    }
+
     /** Date picker field showing the formatted date and opening a native date picker. */
     inner class DateField(val root: LinearLayout, private val title: String, initial: LocalDate = LocalDate.now(), private val onChange: ((LocalDate) -> Unit)? = null) {
         var date: LocalDate = initial

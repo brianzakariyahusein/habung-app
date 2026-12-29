@@ -3,7 +3,11 @@ package id.habung.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -29,7 +33,9 @@ import id.habung.app.ui.actions.TransactionActions
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.ChromeAware
 import id.habung.app.ui.common.Kit
+import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.Ui
+import id.habung.app.ui.common.WRAP
 import id.habung.app.ui.components.FormField
 import id.habung.app.ui.components.FormFieldType
 import id.habung.app.ui.pages.activity.ActivityFragment
@@ -75,6 +81,14 @@ class MainActivity : AppCompatActivity() {
     var warnedBudgetThisSession: Boolean = false
     /** True while the shell (top bar / bottom nav) is shown; drives system-bar inset padding. */
     private var shellMode: Boolean = false
+    /** True when the visible page's chrome allows the Chat AI pill (MAIN / SUB_NAV pages). */
+    private var chatFabAllowed: Boolean = false
+    /** True once the visible page has been scrolled past the reveal threshold. */
+    private var chatFabRevealed: Boolean = false
+    /** True while the bottom-nav (+) radial quick menu is open. */
+    private var navMenuOpen: Boolean = false
+    /** Full-screen overlay (scrim + radial actions + AI button) drawn above the shell when open. */
+    private var navMenuOverlay: FrameLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,14 +118,20 @@ class MainActivity : AppCompatActivity() {
         }
         binding.topBar.onBellClick = { NotificationsSheet.show(this) }
         binding.bottomNav.onTabSelected = { tab ->
-            if (tab == "add") TransactionSheets.showChooser(this) else showTab(tab)
+            if (tab == "add") openNavMenu() else showTab(tab)
         }
         binding.chatFab.setOnClickListener { openChat() }
-        supportFragmentManager.addOnBackStackChangedListener { refreshChrome() }
+        setupNavMenu()
+        supportFragmentManager.addOnBackStackChangedListener {
+            resetChatFabReveal()
+            refreshChrome()
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (supportFragmentManager.backStackEntryCount > 0) {
+                if (navMenuOpen) {
+                    closeNavMenu()
+                } else if (supportFragmentManager.backStackEntryCount > 0) {
                     supportFragmentManager.popBackStack()
                 } else if (!session.isLoggedIn()) {
                     finish()
@@ -172,9 +192,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideShell() {
+        closeNavMenu()
         binding.topBar.visibility = View.GONE
         binding.bottomNav.visibility = View.GONE
-        binding.chatFab.visibility = View.GONE
+        chatFabAllowed = false
+        resetChatFabReveal()
         binding.bottomNav.setActiveTab("")
         shellMode = false
         ViewCompat.requestApplyInsets(binding.root)
@@ -269,6 +291,7 @@ class MainActivity : AppCompatActivity() {
             showAuth()
             return
         }
+        closeNavMenu()
         supportFragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
         currentTab = when (tab) {
             "activity", "manage", "profile" -> tab
@@ -289,6 +312,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Pushes a sub page on the back stack; its [ChromeAware.chrome] controls the shell. */
     fun open(fragment: Fragment) {
+        closeNavMenu()
         supportFragmentManager.beginTransaction()
             .replace(R.id.pageContainer, fragment)
             .addToBackStack(null)
@@ -314,10 +338,193 @@ class MainActivity : AppCompatActivity() {
         val chrome = (fragment as? ChromeAware)?.chrome() ?: Chrome.MAIN
         binding.topBar.visibility = if (chrome.topBar) View.VISIBLE else View.GONE
         binding.bottomNav.visibility = if (chrome.bottomNav) View.VISIBLE else View.GONE
-        binding.chatFab.visibility = if (chrome.chatFab) View.VISIBLE else View.GONE
+        // Every page starts at the top, so the Chat AI pill stays hidden until it is scrolled.
+        chatFabAllowed = chrome.chatFab
+        resetChatFabReveal()
         val navTab = (fragment as? ChromeAware)?.navTab() ?: currentTab
         binding.bottomNav.setActiveTab(navTab)
         if (chrome.topBar || chrome.bottomNav || chrome.chatFab) applyShellSystemBars()
+    }
+
+    /**
+     * Called by the current page's scroll container. The Chat AI pill is only revealed after the
+     * page has been scrolled down past the reveal threshold, and hides again at the top.
+     */
+    fun onPageScrollChanged(scrolled: Boolean) {
+        if (!session.isLoggedIn() || scrolled == chatFabRevealed) return
+        chatFabRevealed = scrolled
+        applyChatFabVisibility()
+    }
+
+    /** Resets the scroll-reveal state whenever a page (re)starts at the top. */
+    fun resetChatFabReveal() {
+        if (!chatFabRevealed && binding.chatFab.visibility == View.GONE) return
+        chatFabRevealed = false
+        binding.chatFab.animate().cancel()
+        binding.chatFab.visibility = View.GONE
+        binding.chatFab.alpha = 1f
+        binding.chatFab.translationY = 0f
+    }
+
+    private fun applyChatFabVisibility() {
+        val show = session.isLoggedIn() && chatFabAllowed && chatFabRevealed
+        val fab = binding.chatFab
+        fab.animate().cancel()
+        if (show) {
+            if (fab.visibility == View.VISIBLE) {
+                fab.alpha = 1f
+                fab.translationY = 0f
+                return
+            }
+            fab.alpha = 0f
+            fab.translationY = kit.dpf(14f)
+            fab.visibility = View.VISIBLE
+            fab.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+        } else {
+            if (fab.visibility != View.VISIBLE) {
+                fab.visibility = View.GONE
+                fab.alpha = 1f
+                fab.translationY = 0f
+                return
+            }
+            fab.animate().alpha(0f).translationY(kit.dpf(14f)).setDuration(140L)
+                .withEndAction {
+                    if (!(session.isLoggedIn() && chatFabAllowed && chatFabRevealed)) {
+                        fab.visibility = View.GONE
+                        fab.alpha = 1f
+                        fab.translationY = 0f
+                    }
+                }
+                .start()
+        }
+    }
+
+    // ---------------- bottom-nav (+) radial quick menu ----------------
+
+    /** Full-screen layer for the (+) menu: a dim scrim, 3 round actions and the AI button. */
+    private fun setupNavMenu() {
+        val overlay = FrameLayout(this)
+        overlay.visibility = View.GONE
+        overlay.setBackgroundColor(0x99082E25.toInt())
+        overlay.isClickable = true
+        overlay.setOnClickListener { closeNavMenu() }
+        binding.root.addView(
+            overlay,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        navMenuOverlay = overlay
+    }
+
+    private data class NavAction(val label: String, val iconRes: Int, val kind: String, val dxDp: Float, val dyDp: Float)
+
+    /**
+     * Figma navigation spec: pressing (+) shows three round buttons around the (+) position —
+     * Penambahan uang, Transfer antar akun and Pengeluaran uang — while the (+) itself turns into
+     * the AI button. Tapping the scrim, a nav tab, back, or any action closes the menu.
+     */
+    private fun openNavMenu() {
+        if (!session.isLoggedIn() || navMenuOpen || binding.bottomNav.visibility != View.VISIBLE) return
+        val overlay = navMenuOverlay ?: return
+        val k = kit
+        val contentW = (binding.root.width - binding.root.paddingLeft - binding.root.paddingRight).toFloat()
+        val contentH = (binding.root.height - binding.root.paddingTop - binding.root.paddingBottom).toFloat()
+        if (contentW <= 0f || contentH <= 0f) return
+        val cx = contentW / 2f
+        // Center of the (+) circle: bottom margin 12dp + nav height 75dp - half of the 46dp button.
+        val cy = contentH - k.dpf(NAV_ADD_CENTER_FROM_BOTTOM_DP)
+
+        overlay.removeAllViews()
+        overlay.alpha = 0f
+        overlay.visibility = View.VISIBLE
+        overlay.animate().alpha(1f).setDuration(160L).start()
+
+        val radius = 140f
+        val sideX = (radius * kotlin.math.sin(Math.toRadians(62.0))).toFloat()
+        val sideY = (radius * kotlin.math.cos(Math.toRadians(62.0))).toFloat()
+        val actions = listOf(
+            NavAction("Penambahan uang", R.drawable.ic_arrow_up, "INCOME", -sideX, -sideY),
+            NavAction("Transfer antar akun", R.drawable.ic_swap, "TRANSFER", 0f, -radius),
+            NavAction("Pengeluaran uang", R.drawable.ic_arrow_dn, "EXPENSE", sideX, -sideY),
+        )
+        val animated = ArrayList<Pair<View, Pair<Float, Float>>>()
+        actions.forEach { action ->
+            val item = LinearLayout(this)
+            item.orientation = LinearLayout.VERTICAL
+            item.gravity = Gravity.CENTER_HORIZONTAL
+            item.isClickable = true
+            item.contentDescription = action.label
+
+            val circle = FrameLayout(this)
+            circle.background = k.circleBg(k.WHITE, 54, null, 1f, rippleColor = 0x1F005541)
+            circle.elevation = k.dpf(8f)
+            circle.addView(k.icon(action.iconRes, 25, k.PRIMARY), FrameLayout.LayoutParams(k.dp(25), k.dp(25), Gravity.CENTER))
+            item.addView(circle, LinearLayout.LayoutParams(k.dp(54), k.dp(54)))
+
+            val label = k.text(action.label, 11.5f, k.WHITE, "semi", Gravity.CENTER, lineMult = 1.15f, maxLines = 2)
+            label.maxWidth = k.dp(104)
+            item.addView(label, k.lp(WRAP, WRAP, mt = 7))
+
+            item.setOnClickListener {
+                closeNavMenu()
+                TransactionSheets.showForm(this, action.kind)
+            }
+
+            val dxPx = k.dpf(action.dxDp)
+            val dyPx = k.dpf(action.dyDp)
+            val textW = label.paint.measureText(action.label).coerceAtMost(k.dpf(104f))
+            val itemW = maxOf(k.dpf(54f), textW)
+            val lp = FrameLayout.LayoutParams(WRAP, WRAP)
+            lp.leftMargin = (cx + dxPx - itemW / 2f).toInt()
+            lp.topMargin = (cy + dyPx - k.dpf(27f)).toInt()
+            overlay.addView(item, lp)
+            animated.add(item to Pair(dxPx, dyPx))
+        }
+
+        // The (+) slot turns into the AI button while the menu is open.
+        val ai = FrameLayout(this)
+        ai.background = k.circleBg(k.LIME, 46, k.WHITE, 2f)
+        ai.elevation = k.dpf(12f)
+        ai.isClickable = true
+        ai.contentDescription = "Chat AI"
+        ai.addView(k.icon(R.drawable.ic_sparkle, 22, k.DARK), FrameLayout.LayoutParams(k.dp(22), k.dp(22), Gravity.CENTER))
+        ai.setOnClickListener {
+            closeNavMenu()
+            openChat()
+        }
+        overlay.addView(ai, FrameLayout.LayoutParams(k.dp(46), k.dp(46)).apply {
+            leftMargin = (cx - k.dpf(23f)).toInt()
+            topMargin = (cy - k.dpf(23f)).toInt()
+        })
+        ai.scaleX = 0.55f
+        ai.scaleY = 0.55f
+        ai.alpha = 0f
+        ai.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(180L).start()
+
+        // Round actions fan out from the (+) position with a short stagger.
+        animated.forEachIndexed { index, (view, offset) ->
+            view.alpha = 0f
+            view.scaleX = 0.5f
+            view.scaleY = 0.5f
+            view.translationX = -offset.first
+            view.translationY = -offset.second
+            view.animate()
+                .translationX(0f).translationY(0f)
+                .scaleX(1f).scaleY(1f).alpha(1f)
+                .setStartDelay(25L + 35L * index)
+                .setDuration(220L)
+                .start()
+        }
+        navMenuOpen = true
+    }
+
+    private fun closeNavMenu() {
+        val overlay = navMenuOverlay ?: return
+        if (!navMenuOpen) return
+        navMenuOpen = false
+        overlay.animate().cancel()
+        overlay.visibility = View.GONE
+        overlay.alpha = 1f
+        overlay.removeAllViews()
     }
 
     fun refreshUnread() {
@@ -488,5 +695,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_TAB = "current_tab"
+        /** Distance of the (+) button center from the bottom of the shell content area (12 + 75 - 23). */
+        private const val NAV_ADD_CENTER_FROM_BOTTOM_DP = 64f
     }
 }

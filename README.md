@@ -42,7 +42,7 @@ Requirements: Android 8.0+ (minSdk 26), internet connection, and the Habung app.
    - **Aktivitas:** transaction history with search/filter and CSV export, the Langganan / Pembayaran rutin tab ("Estimasi per bulan" card), and the **Perlu Ditinjau** tab where auto-detected notification/email drafts (status `PENDING_REVIEW`) can be completed, confirmed as pemasukan/pengeluaran, turned into a transfer, or dismissed. Tapping a transaction opens the **Detail Transaksi** page (hero summary + Informasi Transaksi).
    - **Kelola:** Dompet saya (accounts, add card, import, detail), Kategori, Anggaran, Tabungan (goals + setoran), Pembayaran rutin.
    - **Profil:** edit profil, keamanan, notifikasi, preferensi AI, tampilan, privasi, pengaturan aplikasi, logout / delete account.
-   - **Chat AI:** ask about spending/budgets; transaction drafts require explicit confirmation.
+   - **Chat AI:** the floating pill appears once you scroll a page; ask about spending/budgets, and transaction drafts require explicit confirmation.
    - **+ (FAB):** record Uang Masuk, Uang Keluar, or Transfer.
    - Capture from notifications and Gmail email keeps running in the background after login; auto-posted transactions appear in **Aktivitas** and **Beranda**, while low-confidence drafts wait in **Aktivitas → Perlu Ditinjau**.
 
