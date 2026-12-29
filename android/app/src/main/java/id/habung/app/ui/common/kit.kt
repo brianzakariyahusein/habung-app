@@ -531,6 +531,58 @@ class Kit(val ctx: Context) {
         return InputBox(row, e)
     }
 
+    /**
+     * Amount input whose digits are shown with Indonesian thousand separators ("Rp100.000").
+     * Use [rawAmount] to read the numeric value.
+     */
+    fun groupedAmountField(initial: Long = 0L, onText: ((Long) -> Unit)? = null): InputBox {
+        val row = row(Gravity.CENTER_VERTICAL, WHITE, 16, 0, 14f)
+        row.background = inputBg(14f)
+        row.minimumHeight = dp(50)
+        val prefix = text("Rp", 14f, MUTED, "regular")
+        row.add(prefix, WRAP, WRAP, 0f, Gravity.CENTER_VERTICAL, mr = 4)
+        val e = EditText(ctx)
+        e.hint = "0"
+        e.textSize = 14f
+        e.setTextColor(INK)
+        e.setHintTextColor(MUTED)
+        e.typeface = font("regular")
+        e.includeFontPadding = false
+        e.background = null
+        e.setPadding(0, 0, 0, 0)
+        e.gravity = Gravity.CENTER_VERTICAL
+        e.isSingleLine = true
+        e.maxLines = 1
+        e.inputType = InputType.TYPE_CLASS_NUMBER
+        e.filters = arrayOf(InputFilter.LengthFilter(18))
+        if (initial > 0L) e.setText(groupedDigits(initial))
+        row.add(e, 0, WRAP, 1f, Gravity.CENTER_VERTICAL)
+        var updating = false
+        e.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (updating) return
+                val digits = s?.toString().orEmpty().filter { it.isDigit() }.take(15)
+                val value = digits.toLongOrNull() ?: 0L
+                val formatted = if (value > 0L) groupedDigits(value) else ""
+                if (formatted != s?.toString().orEmpty()) {
+                    updating = true
+                    e.setText(formatted)
+                    e.setSelection(e.text.length)
+                    updating = false
+                }
+                onText?.invoke(value)
+            }
+        })
+        return InputBox(row, e)
+    }
+
+    fun rawAmount(box: InputBox): Long = box.text.filter { it.isDigit() }.toLongOrNull() ?: 0L
+
+    private fun groupedDigits(value: Long): String =
+        "%,d".format(value).replace(',', '.')
+
     fun fieldLabel(t: String, trailing: String? = null): LinearLayout {
         val r = row()
         r.add(text(t, 12f, INK, "semi"), 0, WRAP, 1f)

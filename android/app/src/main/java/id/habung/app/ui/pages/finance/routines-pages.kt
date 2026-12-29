@@ -28,7 +28,7 @@ class RoutineFormPage : BasePageFragment() {
         // top row: back circle + label
         val top = k.row()
         top.addView(k.circleButton(R.drawable.ic_arrow_left, 40, k.WHITE, k.PRIMARY, k.PRIMARY) { host.onBackPressedDispatcher.onBackPressed() })
-        top.addView(k.label("PEMBAYARAN RUTIN", k.PRIMARY, 11f), WRAP, WRAP, 0f, android.view.Gravity.CENTER_VERTICAL, ml = 12)
+        top.addView(k.label("LANGGANAN", k.PRIMARY, 11f), WRAP, WRAP, 0f, android.view.Gravity.CENTER_VERTICAL, ml = 12)
         col.addView(top, MATCH, WRAP)
         col.addView(k.text("Tambah pembayaran", 28f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 14))
 
@@ -122,7 +122,7 @@ class RoutineReminderPage : BasePageFragment() {
 
         val top = k.row()
         top.addView(k.circleButton(R.drawable.ic_arrow_left, 40, k.WHITE, k.PRIMARY, k.PRIMARY) { host.onBackPressedDispatcher.onBackPressed() })
-        top.addView(k.label("PEMBAYARAN RUTIN", k.PRIMARY, 11f), WRAP, WRAP, 0f, android.view.Gravity.CENTER_VERTICAL, ml = 12)
+        top.addView(k.label("LANGGANAN", k.PRIMARY, 11f), WRAP, WRAP, 0f, android.view.Gravity.CENTER_VERTICAL, ml = 12)
         col.addView(top, MATCH, WRAP)
         col.addView(k.text("Pengingat pembayaran", 28f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 14))
         col.addView(

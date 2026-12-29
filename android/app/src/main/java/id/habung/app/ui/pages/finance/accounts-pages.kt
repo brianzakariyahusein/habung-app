@@ -49,9 +49,14 @@ internal fun walletCardView(
     val frame = FrameLayout(k.ctx)
     frame.background = k.gradientCard(intArrayOf(colors.first, colors.second), 22f).background
     frame.clipToOutline = true
+    // Card height grows with the system font scale so labels/balances never overlap or clip.
+    val fontScale = k.ctx.resources.configuration.fontScale.coerceIn(1f, 2f)
+    val cardHeight = k.dp((heightDp * fontScale).toInt())
     val decor = RingDecorView(k.ctx)
     decor.ringColor = 0x1FFFFFFF
-    frame.addView(decor, FrameLayout.LayoutParams(MATCH, MATCH))
+    // Explicit height (not MATCH_PARENT): a MATCH_PARENT child would otherwise stretch to the whole
+    // AT_MOST parent height inside scrollable/wrap-content pages.
+    frame.addView(decor, FrameLayout.LayoutParams(MATCH, cardHeight))
     val c = k.column()
     c.setPadding(k.dp(16), k.dp(14), k.dp(16), k.dp(14))
     val top = k.row()
@@ -79,9 +84,7 @@ internal fun walletCardView(
     balanceTv.maxWidth = k.dp((k.screenWidthDp() * 0.62f).toInt())
     bottom.addView(balanceTv, k.lp(WRAP, WRAP, ml = 8))
     c.addView(bottom, MATCH, WRAP)
-    // Card height grows with the system font scale so labels/balances never overlap or clip.
-    val fontScale = k.ctx.resources.configuration.fontScale.coerceIn(1f, 2f)
-    frame.addView(c, FrameLayout.LayoutParams(MATCH, k.dp((heightDp * fontScale).toInt())))
+    frame.addView(c, FrameLayout.LayoutParams(MATCH, cardHeight))
     return frame
 }
 

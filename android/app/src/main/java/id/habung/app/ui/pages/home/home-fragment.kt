@@ -20,6 +20,7 @@ import id.habung.app.ui.common.RingDecorView
 import id.habung.app.ui.common.TxFormat
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
+import id.habung.app.ui.pages.activity.TransactionDetailPage
 import id.habung.app.ui.pages.finance.AccountDetailPage
 import id.habung.app.ui.pages.finance.AccountFormPage
 import id.habung.app.ui.pages.finance.BudgetAddPage
@@ -368,6 +369,10 @@ class HomeFragment : BasePageFragment() {
             TxFormat.amount(type, amount)
         }
         row.addView(k.endAmount(amountText, 13f, TxFormat.color(type, k)), k.lp(WRAP, WRAP, ml = 8))
+        if (Ui.optString(tx, "id").isNotBlank()) {
+            row.isClickable = true
+            row.setOnClickListener { host.open(TransactionDetailPage.newInstance(tx)) }
+        }
         return row
     }
 

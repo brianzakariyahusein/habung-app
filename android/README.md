@@ -4,7 +4,8 @@ This module (`id.habung.app`) contains the Android app:
 
 1. **Figma-based UI** built from native Android Views + XML + Fragments + ViewBinding (AppCompat only,
    no Compose/Material). Every screen follows the Habung App - GDGOC IPB design frames: splash, login,
-   register, Beranda, Aktivitas (transaksi, langganan/pembayaran rutin), Kelola (akun, kategori,
+   register, Beranda, Aktivitas (transaksi, langganan/pembayaran rutin, perlu ditinjau), Detail
+   Transaksi, Kelola (akun, kategori,
    anggaran, tabungan, pembayaran rutin), Profil (edit profil, keamanan, notifikasi,
    personalisasi AI, tampilan, privasi, pengaturan aplikasi) and Chat AI. All pages read and mutate
    real API data; the old test-console forms are no longer exposed in the UI. The Investasi module
@@ -57,7 +58,8 @@ android/
 │           ├── auth/splash-fragment.kt     # fragment_auth_splash.xml (brand splash, cold start)
 │           ├── auth/auth-fragment.kt       # fragment_auth.xml (login + register panels)
 │           ├── home/home-fragment.kt       # Beranda: saldo total, dompet, anggaran, tabungan, transaksi
-│           ├── activity/activity-fragment.kt # Aktivitas: transaksi + langganan/pembayaran rutin
+│           ├── activity/activity-fragment.kt # Aktivitas: transaksi + langganan/pembayaran rutin + perlu ditinjau
+│           ├── activity/transaction-detail-page.kt # Detail Transaksi (hero + Informasi Transaksi)
 │           ├── manage/manage-fragment.kt   # Kelola: hub ke semua modul keuangan
 │           ├── finance/                    # accounts, categories, budget, savings, routines pages
 │           ├── profile/profile-fragment.kt # Profil + profile-pages.kt (edit, keamanan, notifikasi, dll.)
@@ -98,8 +100,20 @@ android/
   build default per install and is read dynamically by both the UI client and the capture runtime.
 - **Beranda:** total saldo card with budget usage, wallet card carousel (masked balance toggle),
   budget progress per category, savings goal snapshot, recent transactions, budget warning dialog.
-- **Aktivitas:** transaction list (search/filter sheet, month grouping, void, CSV export), plus
-  Langganan / Pembayaran rutin tab with add/edit, reminders, pay-now.
+- **Aktivitas:** transaction list (POSTED only, search/filter sheet, month grouping, CSV export),
+  Langganan / Pembayaran rutin tab with the wave "Estimasi per bulan" hero card, add/edit,
+  reminders, pay-now, and the **Perlu Ditinjau** tab. Perlu Ditinjau reads
+  `GET /transactions?status=PENDING_REVIEW`: the first draft is expanded as an editable form (nama
+  transaksi, arah Pemasukan/Pengeluaran/Transfer, nominal, kategori, akun or asal/tujuan for a
+  transfer) and the rest are collapsed rows that expand on tap. Confirming posts
+  `POST /transactions/{id}/confirm` (pemasukan/pengeluaran) or `POST /transfers` +
+  `POST /transactions/{id}/dismiss` (transfer); "Abaikan transaksi" calls
+  `POST /transactions/{id}/dismiss`.
+- **Detail Transaksi:** opened from a Beranda recent transaction or an Aktivitas row; loads
+  `GET /transactions/{id}` and shows the green hero card (category icon, title, category, status
+  pill, nominal) plus the "Informasi Transaksi" card (Layanan + copy, Jenis Pembayaran, Tanggal
+  Transaksi, Metode Pembayaran, optional Catatan, Nominal, Status) and a Kembali button. On narrow
+  phones / large font scales the layout stacks vertically.
 - **Kelola:** hub to Dompet saya (accounts, detail, edit, add card, import, success), Kategori
   (expense categories, icon/color picker), Anggaran (list, form, detail, delete), Tabungan (goals,
   new target, detail, add contribution), and Pembayaran rutin.

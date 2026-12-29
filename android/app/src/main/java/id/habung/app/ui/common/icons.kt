@@ -96,6 +96,24 @@ object Icons {
         else -> "Lainnya"
     }
 
+    /** Short label used for compact columns (e.g. the "Kategori" picker on review cards). */
+    fun categoryShort(name: String?): String = when (name?.trim()?.lowercase()) {
+        null, "" -> "Lainnya"
+        "makan & minum", "makanan & minuman" -> "Makanan"
+        "transportasi" -> "Transportasi"
+        "belanja" -> "Belanja"
+        "tagihan & utilitas", "tagihan" -> "Tagihan"
+        "kesehatan" -> "Kesehatan"
+        "hiburan" -> "Hiburan"
+        "pendidikan" -> "Pendidikan"
+        "rumah" -> "Rumah"
+        "gaji" -> "Gaji"
+        "freelance" -> "Freelance"
+        "investasi" -> "Investasi"
+        "lainnya" -> "Lainnya"
+        else -> name.trim()
+    }
+
     fun periodLabel(periodType: String?): String = when (periodType?.uppercase()) {
         "DAILY" -> "Harian"
         "WEEKLY" -> "Mingguan"
