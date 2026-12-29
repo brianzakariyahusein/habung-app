@@ -1,13 +1,20 @@
-# Android Capture Area + Test Console
+# Habung Android App
 
-This module (`id.habung.app`) contains the non-production Android workspace:
+This module (`id.habung.app`) contains the Android app:
 
-1. **Capture components** migrated from the `testing/harness-extract` spike (TDD Bagian 8.2, 8.3, 8.8).
-2. **A barebones test console UI** built from native Android Views + XML layouts + Fragments + ViewBinding.
-   The auth screens (splash, login, register) follow the Figma `Auth Page` design; the remaining pages
-   are intentionally plain (no Compose, no production design system) and serve as a structure and
-   wiring reference for the frontend developer, not the final product UI. Production UI, Room cache,
-   OCR, speech, reminders, and FCM remain deferred.
+1. **Figma-based UI** built from native Android Views + XML + Fragments + ViewBinding (AppCompat only,
+   no Compose/Material). Every screen follows the Habung App - GDGOC IPB design frames: splash, login,
+   register, Beranda, Aktivitas (transaksi, langganan/pembayaran rutin), Kelola (akun, kategori,
+   anggaran, tabungan, pembayaran rutin), Profil (edit profil, keamanan, notifikasi,
+   personalisasi AI, tampilan, privasi, pengaturan aplikasi) and Chat AI. All pages read and mutate
+   real API data; the old test-console forms are no longer exposed in the UI. The Investasi module
+   was removed from the UI; investment endpoints/data on the backend are simply unused by the app. The
+   layout is responsive: every page and sheet scrolls and adapts (auto-sizing balances/labels, wrapping
+   cards) on narrow phones and large system font scales.
+2. **Capture runtime** migrated from the `testing/harness-extract` spike (TDD Bagian 8.2, 8.3, 8.8):
+   notification listener, Gmail sync trigger, allowlist sync, and WorkManager retry workers run in
+   the background (allowlist is synced automatically after login).
+3. Room cache, OCR, speech, local reminders, and FCM remain deferred.
 
 ## Project structure
 
@@ -32,97 +39,83 @@ android/
 │   │   ├── backend-capture-api.kt          # Capture endpoints with token refresh retry
 │   │   └── capture-runtime.kt              # Providers (baseUrl, access token, refresher)
 │   └── ui/
-│       ├── common/ui-helpers.kt            # Async bridge, formatting, raw response rendering
+│       ├── common/
+│       │   ├── kit.kt                      # Design-token UI kit (views, cards, fields, buttons, sheets)
+│       │   ├── page.kt                     # BasePageFragment: API loading/error/empty helpers, chrome modes
+│       │   ├── icons.kt                    # Icon-name → drawable mapping (categories, savings, cards)
+│       │   └── ui-helpers.kt               # Async bridge, Rupiah/date formatting, legacy dialogs
 │       ├── components/
-│       │   ├── top-bar-view.kt             # Reusable top bar (component_top_bar.xml)
-│       │   ├── bottom-nav-view.kt          # Reusable bottom nav (component_bottom_nav.xml)
-│       │   └── form-dialog.kt              # Generic form dialog (dialog_form.xml + form_field_*.xml)
-│       ├── actions/
-│       │   ├── transaction-actions.kt      # Income/expense/transfer form payloads
-│       │   ├── manage-actions.kt           # Accounts/categories/budgets/savings/routines/investments forms
-│       │   ├── capture-actions.kt          # Notification access, allowlist sync, test ingestion, Gmail
-│       │   └── debug-actions.kt            # Raw request dialog
+│       │   ├── top-bar-view.kt             # Brand top bar with notification bell (component_top_bar.xml)
+│       │   ├── bottom-nav-view.kt          # Floating bottom nav pill + FAB (component_bottom_nav.xml)
+│       │   └── form-dialog.kt              # Legacy generic form dialog (used by old actions only)
+│       ├── actions/                        # Legacy form payload builders (kept, not exposed in UI)
+│       ├── sheets/
+│       │   ├── transaction-sheets.kt       # "+" chooser, catat pengeluaran/pemasukan/transfer
+│       │   ├── filter-sheet.kt             # Transaction filter sheet
+│       │   └── notifications-sheet.kt      # Notification center sheet
 │       └── pages/
 │           ├── auth/splash-fragment.kt     # fragment_auth_splash.xml (brand splash, cold start)
 │           ├── auth/auth-fragment.kt       # fragment_auth.xml (login + register panels)
-│           ├── home/home-fragment.kt       # fragment_home.xml
-│           ├── activity/activity-fragment.kt
-│           ├── manage/manage-fragment.kt
-│           ├── profile/profile-fragment.kt
-│           └── chat/chat-fragment.kt
+│           ├── home/home-fragment.kt       # Beranda: saldo total, dompet, anggaran, tabungan, transaksi
+│           ├── activity/activity-fragment.kt # Aktivitas: transaksi + langganan/pembayaran rutin
+│           ├── manage/manage-fragment.kt   # Kelola: hub ke semua modul keuangan
+│           ├── finance/                    # accounts, categories, budget, savings, routines pages
+│           ├── profile/profile-fragment.kt # Profil + profile-pages.kt (edit, keamanan, notifikasi, dll.)
+│           └── chat/chat-fragment.kt       # Chat AI with draft confirmation
 ├── app/src/main/res/
-│   ├── layout/                             # activity_main, fragment_*, component_*, form_field_*, dialog_*
-│   ├── values/                             # colors.xml, dimens.xml, strings.xml, styles.xml, themes.xml
-│   ├── font/                               # Plus Jakarta Sans (Regular, SemiBold, Bold) for the auth screens
+│   ├── layout/                             # activity_main, fragment_auth*, component_*, dialog_*, form_field_*
+│   ├── values/                             # colors.xml (hb_* design tokens), themes.xml, strings.xml, dimens.xml
+│   ├── font/                               # Plus Jakarta Sans (Regular, Medium, SemiBold, Bold, ExtraBold)
 │   ├── color/habung_nav_text.xml           # Selected/unselected nav text color selector
-│   └── drawable/                           # bg_*, auth shapes, ic_leaf, ic_google_g, ic_eye, ic_habung_wordmark
+│   └── drawable/                           # ic_* vector icons, auth/splash shapes, logo & wordmark
 ├── app/build.gradle.kts                    # appcompat, fragment-ktx, WorkManager, viewBinding, BuildConfig.API_BASE_URL
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── gradlew / gradlew.bat / gradle/wrapper/
 ```
 
-## UI architecture (native Views, not CSS)
+## UI architecture (native Views)
 
-- **Main hub:** `MainActivity` owns the shell (`activity_main.xml`: top bar, fragment container, bottom
-  navigation, floating Chat AI button), switches pages by replacing a Fragment, and exposes shared
-  actions (`transactionActions`, `manageActions`, `captureActions`, `debugActions`). It is the single
-  entry point that gathers all pages.
-- **Pages (`ui/pages/<fitur>/`):** each page is a Fragment bound to its own `fragment_*.xml` with
-  ViewBinding. Pages only wire buttons to API calls/actions and render output; they do not contain
-  styling. To add a page: add `fragment_<name>.xml`, create `ui/pages/<name>/<name>-fragment.kt`,
-  register it in `MainActivity.showTab` and (if it is a main tab) in `component_bottom_nav.xml`/strings.
-- **Reusable components (`ui/components/`):** `TopBarView` and `BottomNavView` are custom `LinearLayout`
-  views inflating `component_*.xml`; `FormDialog` builds modal forms from `FormField` descriptors using
-  `dialog_form.xml` + `form_field_text/choice/checkbox.xml`. New screens call them instead of
-  copy-pasting markup.
-- **Actions (`ui/actions/`):** form definitions and request payloads are kept out of pages so UI and
-  API logic stay separated.
-- **Layout & style separation:** markup is XML-only (`res/layout/`), visual tokens live in
-  `res/values/` (`colors.xml`, `dimens.xml`, `strings.xml`, `styles.xml`, `themes.xml`), and reusable
-  backgrounds/selectors live in `res/color/` and `res/drawable/`. This is the Android-native equivalent
-  of separating CSS: change the theme/style file and every page/component follows. The app theme is
-  `Theme.Habung` (parent `Theme.AppCompat.Light.NoActionBar`); no Material dependency is required.
-- **Frontend handoff:** the frontend developer can restyle by editing `res/values/*` and
-  `res/drawable/*`, restructure pages by replacing fragments, and keep the existing backend contract
-  (OpenAPI in `contracts/openapi.yaml`) plus capture wiring untouched. The test console deliberately
-  shows raw JSON alongside summaries so contract mismatches are visible.
-
-## Test console UI
-
-- **Auth screens (Figma `Auth Page` design):** cold start while logged out shows the brand splash for
-  ~1.5 s, then hands over to login; logout goes straight to login. Login and register share
-  `AuthFragment` (switch via the footer links; back from register returns to login) and post to
-  `/auth/login` and `/auth/register`, showing validation/API errors inline. Password fields have an
-  eye toggle. The **Google** buttons follow the design but only show a "not available" notice because
-  no Google Sign-In client is configured. Long-press the Habung logo to edit the backend URL. The
-  default URL is baked into the APK from `habungApiBaseUrl` (`BuildConfig.API_BASE_URL`): set it to
-  `https://<project>.vercel.app/v1` before building the test/lomba APK; if unset it falls back to
-  `http://10.0.2.2:3000/v1` (Android emulator). A saved URL overrides the build default per install,
-  and any saved URL is read dynamically by both the UI client and the capture runtime.
-- **Bottom navigation:** Beranda, Aktivitas, `+`, Kelola, Profile; separate **Chat AI** button above
-  the bottom bar.
-- **`+`:** Uang Masuk, Uang Keluar, Transfer Uang. Income/expense forms require selecting a category
-  (income categories are populated from `GET /v1/categories?type=INCOME`), amount in Rupiah, account,
-  description, and optional duplicate confirmation. Backend also guarantees an income category via
-  keyword matching or the system `Lainnya` income fallback.
-- **Beranda:** dashboard totals, insights list, refresh insights, notifications list, mark-all-read.
-- **Aktivitas:** transaction list with category/status/account, void transaction, historical list,
-  CSV export creation, export download URL.
-- **Kelola:** list accounts, categories, budgets/budget status, savings goals, payment routine
-  summary, investment portfolio/catalog; create accounts/categories/budgets/goals/contributions/
-  routines/investment transactions.
-- **Profile:** profile/preferences/reminders, notification list/read-all, notification access
-  settings, allowlist sync, test notification ingestion, Gmail connect (opens backend OAuth URL),
-  Gmail sync/disconnect, integrations list, sync pull, raw request dialog, logout.
-- **Chat AI:** send a message; shows reply and draft; confirm or discard the draft explicitly. Drafts
-  are never auto-posted.
+- **Design tokens:** `res/values/colors.xml` holds the Habung palette (`hb_bg`, `hb_ink`, `hb_muted`,
+  `hb_line`, `hb_primary`, `hb_dark`, `hb_lime`, `hb_soft`, `hb_red`, `hb_blue`, `hb_warn`, …). All
+  programmatic screens pull from `kit.kt`, which wraps those tokens (radius, cards, pills, chips,
+  fields, pickers, toggles, bottom sheets).
+- **Shell:** `MainActivity` owns `activity_main.xml` (brand top bar, page container, floating bottom
+  nav pill, lime Chat AI pill) and applies system-bar insets edge-to-edge. Pages declare their chrome
+  via `BasePageFragment.chrome()`: `MAIN` (top bar + nav + Chat AI pill), `SUB_NAV` (own back header +
+  nav), `SUB_BARE` (own back header only, e.g. bank detail/import/success). The FAB "+" opens
+  `TransactionSheets.showChooser`.
+- **Pages (`ui/pages/<fitur>/`):** each page extends `BasePageFragment`, builds its view in code with
+  the kit inside a scroll container, loads real API data through `apiGet`/`apiCall`, and shows loading,
+  error-with-retry, or empty states. Returning to a page refetches its data.
+- **Auth:** splash shows ~1.5 s on cold start while logged out, then login; logout goes straight to
+  login. Login and register share `AuthFragment` (switch via footer links; back from register returns
+  to login) and post to `/auth/login` and `/auth/register`, showing validation/API errors inline.
+  Password fields have an eye toggle. **Google** buttons follow the design but show a "belum tersedia"
+  notice because no Google Sign-In client is configured. Long-press the Habung logo to edit the
+  backend URL. The default URL is baked into the APK from `habungApiBaseUrl`
+  (`BuildConfig.API_BASE_URL`, default `https://habung-api.vercel.app/v1`). A saved URL overrides the
+  build default per install and is read dynamically by both the UI client and the capture runtime.
+- **Beranda:** total saldo card with budget usage, wallet card carousel (masked balance toggle),
+  budget progress per category, savings goal snapshot, recent transactions, budget warning dialog.
+- **Aktivitas:** transaction list (search/filter sheet, month grouping, void, CSV export), plus
+  Langganan / Pembayaran rutin tab with add/edit, reminders, pay-now.
+- **Kelola:** hub to Dompet saya (accounts, detail, edit, add card, import, success), Kategori
+  (expense categories, icon/color picker), Anggaran (list, form, detail, delete), Tabungan (goals,
+  new target, detail, add contribution), and Pembayaran rutin.
+- **Profil:** identity hero, Akun (Edit profil, Keamanan), Preferensi (Notifikasi, Preferensi AI,
+  Tampilan, Privasi, Pengaturan aplikasi), plus logout / logout all / delete account and CSV export.
+- **Chat AI:** greeting + suggestion cards, message thread, explicit confirm/discard for transaction
+  drafts, and deep links to related pages. Drafts are never auto-posted.
 - **Session:** access/refresh tokens are encrypted with an AES-GCM key in Android Keystore and stored
   in app-private SharedPreferences. Gmail OAuth tokens never exist on the device. Access tokens are
   refreshed automatically (`SessionTokenRefresher`) by both `ApiClient` and `BackendCaptureApi`, so
   background capture keeps working after the 15-minute access token expires.
+- **Capture in background:** after login the app enqueues `NotificationSourceSyncScheduler`,
+  `NotificationFlushScheduler`, and `GmailSyncScheduler`; notification/Gmail capture keeps working
+  without any visible test-console controls. The legacy `ui/actions/*` form helpers and `FormDialog`
+  remain in the codebase but are not reachable from the redesigned UI.
 
-The test UI is a development tool: it has no production design, offline cache, or full validation UX.
 Clear app data or logout to reset local session/capture state.
 
 ## Capture contract
@@ -180,7 +173,7 @@ Wi-Fi), and `adb reverse` (USB) are development-only.
   builds (`usesCleartextTraffic=false` already set); Vercel serves HTTPS.
 - **Local development without USB (temporary):** expose the local backend over HTTPS with a tunnel,
   for example Cloudflare Tunnel (`cloudflared tunnel --url http://localhost:3000`) or ngrok
-  (`ngrok http 3000`), then set the app's URL button to `https://<public-host>/v1` and set
+  (`ngrok http 3000`), then long-press the Habung logo on the login screen and set the backend URL to `https://<public-host>/v1` and set
   `GMAIL_REDIRECT_URI=https://<public-host>/v1/integrations/gmail/callback` in `.env`, then restart
   `backend` and `worker`. Quick tunnels change URL on restart; ngrok free has a static dev domain but
   requires the laptop to stay awake.
@@ -193,7 +186,7 @@ Wi-Fi), and `adb reverse` (USB) are development-only.
 ## Behaviour and privacy boundaries
 
 - **Allowlist fail-closed:** until `GET /v1/notification-sources` has been synced, the listener
-  captures nothing. The test console syncs it after login and via Profile.
+  captures nothing. The app syncs it automatically after login (`NotificationSourceSyncScheduler.enqueue`).
 - **Candidate payloads only:** group summaries (`FLAG_GROUP_SUMMARY`), ongoing notifications
   (`FLAG_ONGOING_EVENT`), and blank notifications are ignored. No raw notification archive is kept;
   the outbox is bounded to 200 entries and stores only the payload fields listed above.
@@ -260,14 +253,15 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 On an emulator the backend at `http://localhost:3000/v1` on the host is reachable as
 `http://10.0.2.2:3000/v1`. On a physical device, use the Vercel HTTPS URL so capture works on mobile
 data (or a temporary tunnel); `adb reverse tcp:3000 tcp:3000` + `http://127.0.0.1:3000/v1` remains a
-USB-only debug option. A URL previously saved through the app's `URL` button overrides the new build
-default, so update it or clear app data after changing the default. After installing, enable
-Notification Access for the app, press "Sync Sumber Notifikasi", and (on Xiaomi/MIUI) disable battery
-restrictions and allow autostart.
+USB-only debug option. A URL previously saved through the long-press logo dialog overrides the new
+build default, so update it or clear app data after changing the default. After installing, enable
+Notification Access for Habung in system settings (the allowlist is synced automatically on login),
+and (on Xiaomi/MIUI) disable battery restrictions and allow autostart.
 
 ## Not in this area yet
 
-- Production UI design system, polished navigation/empty/loading states, permission rationale screens
+- Permission rationale screens and an in-app capture/Gmail settings screen (capture currently runs in the background; enable notification access from system settings)
+- Production auth hardening beyond the current email/password flow
 - Room database and full offline cache/outbox migration
 - Receipt camera/ML Kit OCR flow, speech recognition, local reminders, FCM
 - Production auth hardening (biometric/PIN lock, refresh token rotation UI, device management UI)

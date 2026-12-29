@@ -252,6 +252,8 @@ object Ui {
     }
 
     fun trimZeros(v: Double): String {
-        return if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
+        if (v.isNaN() || v.isInfinite()) return "0"
+        if (v == Math.floor(v)) return v.toLong().toString()
+        return java.lang.String.format(java.util.Locale.US, "%.4f", v).trimEnd('0').trimEnd('.')
     }
 }

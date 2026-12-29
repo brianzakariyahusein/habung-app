@@ -1,6 +1,6 @@
 # Habung
 
-Habung is a personal finance manager for Android. It records income, expenses, and transfers, tracks budgets, savings goals, and investments, and automatically captures transactions from **bank/e-wallet notifications** and **Gmail**. Automatic and manual entries are deduplicated so the same transaction is never recorded twice.
+Habung is a personal finance manager for Android. It records income, expenses, and transfers, tracks budgets and savings goals, and automatically captures transactions from **bank/e-wallet notifications** and **Gmail**. Automatic and manual entries are deduplicated so the same transaction is never recorded twice.
 
 The production backend used by this APK is already live at:
 
@@ -14,10 +14,10 @@ https://habung-api.vercel.app/v1
 - Record income, expenses, and transfers between accounts.
 - Automatically capture transactions from supported bank/e-wallet app notifications.
 - Connect Gmail to ingest transactions from bank/e-wallet emails.
-- See summaries on Home, history on Activity, and manage accounts/categories/budgets/savings/investments in Manage.
+- See summaries on Home, history on Activity, and manage accounts/categories/budgets/savings in Manage.
 - Draft transactions via Chat (explicit confirmation required) and view the notification center.
 
-> The Android UI is currently a **functional test console** for trying all features. The production UI design is handled separately.
+The Android app follows the Figma **Habung App - GDGOC IPB** design and reads/writes real API data for every page.
 
 ## Try it on your phone (quickest path)
 
@@ -33,40 +33,28 @@ Requirements: Android 8.0+ (minSdk 26), internet connection, and the Habung app.
 
 3. **Register or sign in.** On the login screen, enter your email or phone number and password, then tap **Masuk**. New here? Tap **Daftar sekarang** to create an account (full name, email, phone number, password at least 8 characters). The **Google** buttons show a notice because Google Sign-In is not configured in this build.
 
-4. **Enable notification capture.**
-   - Open the **Profil** (Profile) tab → **Capture & Gmail** section.
-   - Tap **Sync Sumber Notifikasi (allowlist)** and wait for "Allowlist tersimpan".
-   - Tap **Akses Notifikasi Android**, then enable **Habung**.
+4. **Enable notification capture (optional).**
+   - Open Android **Settings → Apps → Habung → Notifications** (or Special app access → Notification access) and allow Habung. The allowlist of supported bank/e-wallet apps is synced automatically after login.
    - On Xiaomi/MIUI: Settings → Apps → Habung → Battery → **No restrictions**, and enable **Autostart**.
 
-5. **Test notifications.**
-   - Quick test: Profil → **Kirim Notifikasi Uji** → tap **Kirim**. The result appears in the output box below.
-   - Real test: make a small transaction in a bank/e-wallet app (GoPay, DANA, OVO, m-banking, etc.) until a notification appears, then open the **Aktivitas** tab (it loads automatically) or tap **Muat Transaksi**.
-   - Capture is sent immediately when the notification arrives with no extra delay. If the phone is offline, data is queued locally and retried when online.
-   - Send the same notification twice to verify deduplication: it must not create a duplicate transaction.
+5. **Try the features.**
+   - **Beranda:** total saldo, dompet cards (tap the eye to hide balances), anggaran bulan ini, kantong tabungan, and recent transactions.
+   - **Aktivitas:** transaction history with search/filter, CSV export, and the Langganan / Pembayaran rutin tab.
+   - **Kelola:** Dompet saya (accounts, add card, import, detail), Kategori, Anggaran, Tabungan (goals + setoran), Pembayaran rutin.
+   - **Profil:** edit profil, keamanan, notifikasi, preferensi AI, tampilan, privasi, pengaturan aplikasi, logout / delete account.
+   - **Chat AI:** ask about spending/budgets; transaction drafts require explicit confirmation.
+   - **+ (FAB):** record Uang Masuk, Uang Keluar, or Transfer.
+   - Capture from notifications and Gmail email keeps running in the background after login; new transactions appear in **Aktivitas** and **Beranda**.
 
-6. **Test Gmail (optional).**
-   - Profil → **Hubungkan Gmail** → **Buka Browser** → choose a Google account → allow Gmail read access.
-   - After the browser shows `connected: true`, return to the app.
-   - Tap **Sync Gmail** for a manual sync, or wait for the server cron that runs every minute. A summary shows how many emails were scanned, new transactions, duplicates, rejected emails, and `lastSyncAt`.
-   - Tap **Integrations** to see the connected Gmail account and status (it also loads automatically when Profil opens).
-   - The Google account must be listed as a **Test user** in Google Cloud Console while the OAuth app is in Testing mode.
-
-7. **Check results.**
-   - **Aktivitas** shows incoming transactions (including from notifications/email); the list loads automatically when opened, and **Muat Transaksi** refreshes it.
-   - **Beranda** (Home) loads the balance and budget summary automatically.
-   - **Kelola** (Manage) is used to create accounts, categories, budgets, savings goals, and investments.
-   - **Profil** shows the current Gmail integration status as soon as it opens.
+6. **Test Gmail (optional, backend-owned).**
+   - Gmail OAuth is configured on the backend (`GMAIL_REDIRECT_URI` must be `https://habung-api.vercel.app/v1/integrations/gmail/callback`) and the backend cron syncs supported bank/e-wallet emails every minute. The Google account must be listed as a **Test user** in Google Cloud Console while the OAuth app is in Testing mode.
+   - On a local backend, trigger sync from the backend/cron (`POST /v1/integrations/gmail/sync`); captured transactions are deduplicated against manual entries.
 
 ### Troubleshooting
 
-- **Notifications are not captured:** make sure Notification Access is enabled, **Sync Sumber Notifikasi** has been run, the bank/e-wallet app is supported, and battery optimization is disabled. Group/ongoing notifications and promotional notifications are intentionally ignored.
-- **New data is not visible yet:** reopen the Aktivitas/Beranda tab to reload, or tap the reload button on that page.
-- **Gmail connect fails:**
-  - `redirect_uri_mismatch` → the redirect URI in Google Cloud Console must be exactly
-    `https://habung-api.vercel.app/v1/integrations/gmail/callback`.
-  - `GOOGLE_OAUTH_NOT_CONFIGURED` → Google environment variables are not configured on the server.
-- **Gmail sync shows `Email dipindai: 0`:** no email from a supported bank/e-wallet domain in the last 30 days, or the wrong Google account was connected.
+- **Notifications are not captured:** make sure Notification Access is enabled for Habung, the bank/e-wallet app is supported (the allowlist is synced after login), and battery optimization is disabled. Group/ongoing notifications and promotional notifications are intentionally ignored.
+- **New data is not visible yet:** reopen the Aktivitas/Beranda tab (each page refetches its data when shown).
+- **Gmail capture fails on the server:** `redirect_uri_mismatch` means `GMAIL_REDIRECT_URI` must be exactly `https://habung-api.vercel.app/v1/integrations/gmail/callback`; `GOOGLE_OAUTH_NOT_CONFIGURED` means the Google environment variables are missing on the server. Only emails from supported bank/e-wallet domains in the last 30 days are scanned.
 - **Check the server:** open `https://habung-api.vercel.app/v1/health`; all `checks` should be `true`.
 
 ## Build the APK yourself (developer)

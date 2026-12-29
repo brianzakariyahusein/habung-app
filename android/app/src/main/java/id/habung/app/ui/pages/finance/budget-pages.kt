@@ -92,7 +92,7 @@ class BudgetPage : BasePageFragment() {
         val hero = k.gradientCard(intArrayOf(0xFF0D3B30.toInt(), 0xFF082E25.toInt()), 22f, 18, 18)
         hero.addView(k.text("SISA ANGGARAN", 11f, 0xFFC9E7D4.toInt(), "bold", spacing = 0.09f))
         val remaining = summary.optLong("remainingMinor", 0L)
-        hero.addView(k.text(Ui.idr(remaining), 27f, k.WHITE, "bold"), k.lp(WRAP, WRAP, mt = 8))
+        hero.addView(k.autoSize(k.text(Ui.idr(remaining), 27f, k.WHITE, "bold", maxLines = 1), 15, 27), MATCH, WRAP, mt = 8)
         val used = summary.optLong("totalUsedMinor", 0L)
         val limit = summary.optLong("totalLimitMinor", 0L)
         hero.addView(
@@ -153,7 +153,7 @@ class BudgetPage : BasePageFragment() {
             bottom.setPadding(0, k.dp(9), 0, 0)
             bottom.addView(k.text("${Ui.idr(usedItem)} / ${Ui.idr(amount)}", 11.5f, k.MUTED), 0, WRAP, 1f)
             bottom.addView(
-                k.text(if (sisa >= 0) "Sisa ${Ui.idr(sisa)}" else "Lewat ${Ui.idr(-sisa)}", 11.5f, if (sisa >= 0) k.PRIMARY else k.RED, "semi"),
+                k.endAmount(if (sisa >= 0) "Sisa ${Ui.idr(sisa)}" else "Lewat ${Ui.idr(-sisa)}", 11.5f, if (sisa >= 0) k.PRIMARY else k.RED, 8),
             )
             card.addView(bottom, MATCH, WRAP)
             card.isClickable = true
@@ -185,7 +185,7 @@ class BudgetPage : BasePageFragment() {
                 k.confirm("Hapus anggaran?", "Anggaran untuk kategori $name akan dihapus.", "Hapus") {
                     Ui.background {
                         val res = host.api.request("DELETE", "/budgets/$id")
-                        Ui.post {
+                        Ui.post { if (!alive) return@post
                             if (res.ok) {
                                 k.toast("Anggaran dihapus.")
                                 host.notifyDataChanged()

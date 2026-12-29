@@ -72,9 +72,16 @@ internal fun walletCardView(
     c.addSpace()
     val bottom = k.row()
     bottom.addView(k.text(holder.ifBlank { "Nama pemegang" }, 11.5f, 0xCCFFFFFF.toInt(), maxLines = 1), 0, WRAP, 1f)
-    bottom.addView(k.text(Ui.idr(balance), if (big) 24f else 19f, k.WHITE, "bold"), k.lp(WRAP, WRAP, ml = 8))
+    val balanceTv = k.autoSize(
+        k.text(Ui.idr(balance), if (big) 24f else 19f, k.WHITE, "bold", maxLines = 1),
+        11, if (big) 24 else 19,
+    )
+    balanceTv.maxWidth = k.dp((k.screenWidthDp() * 0.62f).toInt())
+    bottom.addView(balanceTv, k.lp(WRAP, WRAP, ml = 8))
     c.addView(bottom, MATCH, WRAP)
-    frame.addView(c, FrameLayout.LayoutParams(MATCH, k.dp(heightDp)))
+    // Card height grows with the system font scale so labels/balances never overlap or clip.
+    val fontScale = k.ctx.resources.configuration.fontScale.coerceIn(1f, 2f)
+    frame.addView(c, FrameLayout.LayoutParams(MATCH, k.dp((heightDp * fontScale).toInt())))
     return frame
 }
 
@@ -112,7 +119,7 @@ class AccountFormPage : BasePageFragment() {
 
         col.addView(k.label("PRATINJAU KARTU", k.MUTED, 10.5f), k.lp(MATCH, WRAP, mt = 18, mb = 8))
         val previewHolder = FrameLayout(k.ctx)
-        col.addView(previewHolder, k.lp(MATCH, k.dp(150)))
+        col.addView(previewHolder, k.lp(MATCH, WRAP))
 
         // fields
         val providerField = k.field("Contoh: BCA")
@@ -133,7 +140,7 @@ class AccountFormPage : BasePageFragment() {
             previewHolder.removeAllViews()
             previewHolder.addView(
                 walletCardView(k, provider, name, holder, balance, typeLabel(), iconKey, colors, ""),
-                FrameLayout.LayoutParams(MATCH, k.dp(148)),
+                FrameLayout.LayoutParams(MATCH, WRAP),
             )
         }
 
@@ -395,7 +402,9 @@ class AccountSuccessPage : BasePageFragment() {
         val colorHex = arg("colorHex").ifBlank { "#0B3A30" }
 
         val root = k.column()
-        root.setPadding(k.dp(20), k.dp(14), k.dp(20), k.dp(24))
+        // Scrollable + fillViewport so the success screen still fits and scrolls on short phones
+        // or with large font scales; addSpace keeps the button pinned to the bottom when it fits.
+        val scroll = k.scroll(root, bottomPadDp = 24, hPadDp = 20, topPadDp = 14)
         root.addView(k.text("Dompet saya", 18f, k.INK, "bold"))
         root.addSpace()
         val center = k.column()
@@ -411,12 +420,12 @@ class AccountSuccessPage : BasePageFragment() {
         )
         val colors = Pair(k.color(colorHex), k.darken(k.color(colorHex), 0.5f))
         val preview = walletCardView(k, provider, name, holder, balance, typeLabel, iconKey, colors, "", 140, big = false)
-        center.addView(preview, k.lp(MATCH, k.dp(140), mt = 20))
+        center.addView(preview, k.lp(MATCH, WRAP, mt = 20))
         root.addView(center, MATCH, WRAP)
         root.addSpace()
         val backBtn = k.btnPrimary("Kembali ke Beranda") { host.showTab("home") }
         root.addView(backBtn, MATCH, WRAP)
-        setPageContent(root)
+        attachRoot(scroll)
     }
 
     companion object {
@@ -500,7 +509,7 @@ class AccountDetailPage : BasePageFragment() {
             heightDp = 150,
             big = true,
         )
-        col.addView(card, k.lp(MATCH, k.dp(150), mt = 2))
+        col.addView(card, k.lp(MATCH, WRAP, mt = 2))
 
         col.addView(k.spacer(16) as View)
         val info = k.card(20f, k.WHITE, 16, 6, k.LINE)
@@ -581,7 +590,7 @@ class AccountDetailPage : BasePageFragment() {
             Ui.background {
                 val r1 = host.api.request("PATCH", "/accounts/$accountId", patch)
                 val r2 = if (r1.ok) host.api.request("PATCH", "/accounts/$accountId/balance", balanceBody) else r1
-                Ui.post {
+                Ui.post { if (!alive) return@post
                     save.isEnabled = true
                     save.alpha = 1f
                     if (r1.ok && r2.ok) {
@@ -809,7 +818,7 @@ class ImportPage : BasePageFragment() {
                 if (!upload.ok) {
                     val msg = json.optJSONObject("error")?.let { Ui.optString(it, "message") + (it.opt("details")?.let { d -> " ($d)" } ?: "") }
                         ?: upload.body.take(200)
-                    Ui.post {
+                    Ui.post { if (!alive) return@post
                         busy = false
                         refreshBtn()
                         st?.setTextColor(k.RED)
@@ -822,7 +831,7 @@ class ImportPage : BasePageFragment() {
                 var status = Ui.optString(json, "status")
                 var result = json
                 if (status == "PREVIEW_READY") {
-                    Ui.post { st?.text = "Menyimpan transaksi hasil impor…" }
+                    Ui.post { if (!alive) return@post st?.text = "Menyimpan transaksi hasil impor…" }
                     val commit = host.api.request(
                         "POST",
                         "/imports/$batchId/commit",
@@ -833,7 +842,7 @@ class ImportPage : BasePageFragment() {
                         result = commit.jsonObject()
                         status = Ui.optString(result, "status")
                     } else {
-                        Ui.post {
+                        Ui.post { if (!alive) return@post
                             busy = false
                             refreshBtn()
                             st?.setTextColor(k.RED)
@@ -846,7 +855,7 @@ class ImportPage : BasePageFragment() {
                 val valid = result.optInt("rowCountValid", 0)
                 val invalid = result.optInt("rowCountInvalid", 0)
                 val total = result.optInt("rowCountTotal", valid + invalid)
-                Ui.post {
+                Ui.post { if (!alive) return@post
                     busy = false
                     refreshBtn()
                     if (status == "FAILED" || valid == 0) {
@@ -870,7 +879,7 @@ class ImportPage : BasePageFragment() {
                     }
                 }
             } catch (e: Exception) {
-                Ui.post {
+                Ui.post { if (!alive) return@post
                     busy = false
                     refreshBtn()
                     st?.setTextColor(k.RED)

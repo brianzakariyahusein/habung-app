@@ -17,7 +17,6 @@ import id.habung.app.ui.pages.finance.AccountDetailPage
 import id.habung.app.ui.pages.finance.AccountFormPage
 import id.habung.app.ui.pages.finance.BudgetPage
 import id.habung.app.ui.pages.finance.CategoriesPage
-import id.habung.app.ui.pages.finance.InvestmentsPage
 import id.habung.app.ui.pages.finance.SavingsPage
 import org.json.JSONArray
 import org.json.JSONObject
@@ -116,7 +115,7 @@ class ManageFragment : BasePageFragment() {
                 val sub = if (digits.isNotEmpty()) "$holder · •• $digits" else holder
                 c.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
                 row.addView(c, k.lp(0, WRAP, 1f))
-                row.addView(k.text(Ui.idr(a.optLong("currentBalanceMinor", 0L)), 13.5f, k.INK, "bold", Gravity.END), k.lp(WRAP, WRAP, ml = 8))
+                row.addView(k.endAmount(Ui.idr(a.optLong("currentBalanceMinor", 0L)), 13.5f, k.INK), k.lp(WRAP, WRAP, ml = 8))
                 row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 4))
                 val id = Ui.optString(a, "id")
                 row.setOnClickListener { host.open(AccountDetailPage.newInstance(id)) }
@@ -139,7 +138,6 @@ class ManageFragment : BasePageFragment() {
         val plans = listOf(
             Plan("Anggaran", "Tetapkan batas pengeluaran bulanan", R.drawable.ic_bars, k.TILE_TEAL) { host.open(BudgetPage()) },
             Plan("Tabungan", "Pantau kemajuan setiap tujuan", R.drawable.ic_savings, k.TILE_AMBER) { host.open(SavingsPage()) },
-            Plan("Investasi", "Lihat nilai portofolio dan alokasi", R.drawable.ic_trending, k.TILE_BLUE) { host.open(InvestmentsPage()) },
             Plan("Kategori", "Atur kategori pengeluaran", R.drawable.ic_bag, k.SOFT) { host.open(CategoriesPage()) },
         )
         plans.forEachIndexed { index, plan ->

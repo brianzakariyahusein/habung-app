@@ -223,14 +223,14 @@ class ActivityFragment : BasePageFragment() {
         val totals = k.row()
         val left = k.column()
         left.addView(k.text("Pengeluaran", 11f, k.MUTED))
-        left.addView(k.text("-${Ui.idr(expense)}", 13f, k.RED, "bold", maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
+        left.addView(k.autoSize(k.text("-${Ui.idr(expense)}", 13f, k.RED, "bold", maxLines = 1), 9, 13), k.lp(MATCH, WRAP, mt = 2))
         totals.addView(left, k.lp(0, WRAP, 1f))
         val div = View(k.ctx)
         div.setBackgroundColor(k.LINE)
         totals.addView(div, k.lp(1, k.dp(30), ml = 12, mr = 12))
         val right = k.column()
         right.addView(k.text("Pemasukan", 11f, k.MUTED))
-        right.addView(k.text("+${Ui.idr(income)}", 13f, k.GREEN, "bold", maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
+        right.addView(k.autoSize(k.text("+${Ui.idr(income)}", 13f, k.GREEN, "bold", maxLines = 1), 9, 13), k.lp(MATCH, WRAP, mt = 2))
         totals.addView(right, k.lp(0, WRAP, 1f))
         bodyHolder.addView(totals, k.lp(MATCH, WRAP, mt = 8))
         val line = View(k.ctx)
@@ -309,7 +309,7 @@ class ActivityFragment : BasePageFragment() {
         col.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
         row.addView(col, k.lp(0, WRAP, 1f))
         row.addView(
-            k.text(TxFormat.amount(type, tx.optLong("amountMinor", 0L)), 13f, TxFormat.color(type, k), "bold", Gravity.END),
+            k.endAmount(TxFormat.amount(type, tx.optLong("amountMinor", 0L)), 13f, TxFormat.color(type, k)),
             k.lp(WRAP, WRAP, ml = 8),
         )
         row.isClickable = true
@@ -413,7 +413,7 @@ class ActivityFragment : BasePageFragment() {
         val hero = k.gradientCard(intArrayOf(0xFF004031.toInt(), 0xFF068366.toInt()), 22f, 18, 18)
         hero.minimumHeight = k.dp(124)
         hero.addView(k.text("ESTIMASI PER BULAN", 11f, 0xFFC9E7D4.toInt(), "bold", spacing = 0.09f))
-        hero.addView(k.text(Ui.idr(estimate), 26f, k.WHITE, "bold"), k.lp(WRAP, WRAP, mt = 8))
+        hero.addView(k.autoSize(k.text(Ui.idr(estimate), 26f, k.WHITE, "bold", maxLines = 1), 14, 26), MATCH, WRAP, mt = 8)
         hero.addView(
             k.text(
                 if (!enabled) "Pembayaran rutin sedang dinonaktifkan"
@@ -446,7 +446,7 @@ class ActivityFragment : BasePageFragment() {
                     k.lp(WRAP, WRAP, mt = 3),
                 )
                 top.addView(nameCol, k.lp(0, WRAP, 1f))
-                top.addView(k.text(Ui.idr(bill.optLong("amountMinor", 0L)), 14.5f, k.INK, "bold"), k.lp(WRAP, WRAP, ml = 8))
+                top.addView(k.endAmount(Ui.idr(bill.optLong("amountMinor", 0L)), 14.5f, k.INK), k.lp(WRAP, WRAP, ml = 8))
                 card.addView(top, MATCH, WRAP)
                 val bottom = k.row()
                 bottom.setPadding(0, k.dp(14), 0, 0)
@@ -500,7 +500,7 @@ class ActivityFragment : BasePageFragment() {
         k.confirm("Hapus pembayaran rutin?", "\"$name\" akan dihapus dari daftar pembayaran rutin.", "Hapus") {
             Ui.background {
                 val res = host.api.request("DELETE", "/payment-routines/$id")
-                Ui.post {
+                Ui.post { if (!alive) return@post
                     if (res.ok) {
                         k.toast("Pembayaran rutin dihapus.")
                         reload()

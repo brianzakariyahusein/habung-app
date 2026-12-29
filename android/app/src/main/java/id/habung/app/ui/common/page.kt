@@ -108,10 +108,12 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
 
     // ---------- async helpers ----------
     protected fun apiGet(path: String, query: Map<String, String> = emptyMap(), onResult: (ApiResult) -> Unit) {
+        val api = host.api
         Ui.background {
-            val result = host.api.request("GET", path, query = query)
-            // Deliver GET results even after the view is gone so caches/loading flags stay consistent.
-            Ui.post { onResult(result) }
+            val result = api.request("GET", path, query = query)
+            // Drop results once the view is gone: the page refetches on return, and callbacks
+            // build views via `k`/`host` which require an attached fragment.
+            Ui.post { if (alive) onResult(result) }
         }
     }
 
@@ -123,8 +125,9 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
         onResult: (ApiResult) -> Unit,
     ) {
         val key = if (method == "POST") ApiClient.newIdempotencyKey() else null
+        val api = host.api
         Ui.background {
-            val result = host.api.request(method, path, body, idempotencyKey = key, query = query)
+            val result = api.request(method, path, body, idempotencyKey = key, query = query)
             Ui.post { if (alive) onResult(result) }
         }
     }

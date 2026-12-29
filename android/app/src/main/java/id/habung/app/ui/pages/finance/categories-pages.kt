@@ -92,9 +92,9 @@ class CategoriesPage : BasePageFragment() {
                     val isCustom = item.optBoolean("isCustom", false)
                     val color = k.color(Ui.optString(item, "color").takeIf { it.isNotBlank() } ?: "#005541")
                     val row = k.row()
-                    row.setPadding(0, k.dp(8), 0, k.dp(8))
-                    row.addView(k.iconTile(Icons.category(iconKey), k.SOFT, color, 44, 14f, 22), k.lp(k.dp(44), k.dp(44), mr = 14))
-                    row.addView(k.text(name, 14.5f, k.INK, "bold", maxLines = 1), 0, WRAP, 1f)
+                    row.setPadding(0, k.dp(6), 0, k.dp(6))
+                    row.addView(k.iconTile(Icons.category(iconKey), k.SOFT, color, 40, 13f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
+                    row.addView(k.text(name, 14f, k.INK, "bold", maxLines = 1), 0, WRAP, 1f)
                     if (isCustom) {
                         row.addView(k.icon(R.drawable.ic_chevron_down, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
                         row.isClickable = true
@@ -132,7 +132,7 @@ class CategoriesPage : BasePageFragment() {
                             k.confirm("Hapus kategori?", "\"$name\" akan dihapus. Transaksi lama tetap tersimpan tanpa kategori ini.", "Hapus") {
                                 Ui.background {
                                     val res = host.api.request("DELETE", "/categories/${Ui.optString(item, "id")}")
-                                    Ui.post {
+                                    Ui.post { if (!alive) return@post
                                         if (res.ok) {
                                             expanded = null
                                             k.toast("Kategori dihapus.")
@@ -232,7 +232,7 @@ class CategoryFormPage : BasePageFragment() {
         fun styleSwatches() {
             swatches.forEach { (hex, view) ->
                 val sel = hex == colorHex
-                view.background = k.circleBg(k.color(hex), 38, if (sel) k.INK else null, 2f)
+                view.background = k.circleBg(k.color(hex), 20, if (sel) k.INK else null, 2f)
                 view.removeAllViews()
                 if (sel) view.addView(k.icon(R.drawable.ic_check, 18, k.WHITE), FrameLayout.LayoutParams(k.dp(18), k.dp(18), Gravity.CENTER))
             }
@@ -245,7 +245,7 @@ class CategoryFormPage : BasePageFragment() {
                 styleSwatches()
             }
             swatches.add(hex to sw)
-            swatchRow.addView(sw, k.lp(0, k.dp(38), 1f, ml = if (idx == 0) 0 else 10))
+            swatchRow.addView(sw, k.lp(k.dp(40), k.dp(40), mr = if (idx == colorsList.lastIndex) 0 else 13))
         }
         col.addView(swatchRow, MATCH, WRAP)
         styleSwatches()

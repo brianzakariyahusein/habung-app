@@ -64,13 +64,13 @@ class ProfileFragment : BasePageFragment() {
         val email = Ui.optString(me, "email")
 
         val (scroll, col) = bareScroll(150, 18)
-        scroll.setPadding(0, k.dp(10), 0, k.dp(150))
+        scroll.setPadding(0, k.dp(8), 0, k.dp(150))
         col.setPadding(k.dp(18), 0, k.dp(18), 0)
         col.addView(k.text("Profile", 28f, k.INK, "bold"))
         col.addView(k.text("Sesuaikan Habung dengan kebutuhanmu.", 13f, k.MUTED), k.lp(MATCH, WRAP, mt = 5))
 
         // ----- identity hero -----
-        col.addView(k.spacer(12) as View)
+        col.addView(k.spacer(10) as View)
         val hero = k.gradientCard(intArrayOf(0xFF103A2F.toInt(), 0xFF082E25.toInt()), 22f, 16, 14)
         val heroRow = k.row()
         val avatar = FrameLayout(k.ctx)
@@ -88,7 +88,7 @@ class ProfileFragment : BasePageFragment() {
         col.addView(hero, k.lp(MATCH, WRAP, mt = 2))
 
         // ----- Akun -----
-        col.addView(k.text("Akun", 19f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
+        col.addView(k.text("Akun", 19f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 12, mb = 5))
         val akunCard = k.card(20f, k.WHITE, 12, 4, k.LINE)
         addRow(akunCard, R.drawable.ic_nav_person, "Informasi pribadi", "Nama dan alamat email", 0, true) {
             host.open(ProfileEditPage())
@@ -100,7 +100,7 @@ class ProfileFragment : BasePageFragment() {
         col.addView(akunCard, k.lp(MATCH, WRAP))
 
         // ----- Preferensi -----
-        col.addView(k.text("Preferensi", 19f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
+        col.addView(k.text("Preferensi", 19f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 12, mb = 5))
         val themeText = when (Ui.optString(prefs, "theme").uppercase()) {
             "DARK" -> "Tema gelap"
             "SYSTEM" -> "Tema terang"
@@ -127,10 +127,10 @@ class ProfileFragment : BasePageFragment() {
 
     private fun addRow(card: android.widget.LinearLayout, iconRes: Int, title: String, subtitle: String, iconBg: Int, chevron: Boolean, onClick: () -> Unit) {
         val row = k.row()
-        row.setPadding(k.dp(8), k.dp(7), k.dp(4), k.dp(7))
+        row.setPadding(k.dp(8), k.dp(6), k.dp(4), k.dp(6))
         row.isClickable = true
         row.setOnClickListener { onClick() }
-        row.addView(k.iconTile(iconRes, if (iconBg == 0) k.SOFT else iconBg, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
+        row.addView(k.iconTile(iconRes, if (iconBg == 0) k.SOFT else iconBg, k.PRIMARY, 38, 12f, 19), k.lp(k.dp(38), k.dp(38), mr = 12))
         val c = k.column()
         c.addView(k.text(title, 14.5f, k.INK, "bold", maxLines = 1))
         c.addView(k.text(subtitle, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))

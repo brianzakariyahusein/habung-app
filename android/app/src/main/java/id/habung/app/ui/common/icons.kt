@@ -103,41 +103,6 @@ object Icons {
         "YEARLY" -> "Tahunan"
         else -> periodType.orEmpty()
     }
-
-    fun assetTypeLabel(assetType: String?): String = when (assetType?.uppercase()) {
-        "STOCK" -> "Saham"
-        "MUTUAL_FUND" -> "Reksa dana"
-        "CRYPTO" -> "Kripto"
-        "GOLD" -> "Emas"
-        "INDEX" -> "Indeks"
-        else -> assetType.orEmpty()
-    }
-
-    fun assetTileBg(assetType: String?): Int = when (assetType?.uppercase()) {
-        "STOCK" -> 0xFFE7EEFA.toInt()
-        "MUTUAL_FUND" -> 0xFFE0F1E9.toInt()
-        "GOLD" -> 0xFFFBF0D9.toInt()
-        "CRYPTO" -> 0xFFFBE5E0.toInt()
-        "INDEX" -> 0xFFE7EEFA.toInt()
-        else -> 0xFFEAF2E6.toInt()
-    }
-
-    fun assetIcon(assetType: String?): Int = when (assetType?.uppercase()) {
-        "STOCK" -> R.drawable.ic_bars
-        "MUTUAL_FUND" -> R.drawable.ic_trending
-        "GOLD" -> R.drawable.ic_coin
-        "CRYPTO" -> R.drawable.ic_pulse
-        "INDEX" -> R.drawable.ic_bars
-        else -> R.drawable.ic_trending
-    }
-
-    fun assetTint(assetType: String?): Int = when (assetType?.uppercase()) {
-        "STOCK" -> 0xFF2F5FA8.toInt()
-        "MUTUAL_FUND" -> 0xFF0B6B52.toInt()
-        "GOLD" -> 0xFFA8610A.toInt()
-        "CRYPTO" -> 0xFFC0392B.toInt()
-        else -> 0xFF005541.toInt()
-    }
 }
 
 /** Transaction amount / colour conventions shared by Beranda and Aktivitas. */

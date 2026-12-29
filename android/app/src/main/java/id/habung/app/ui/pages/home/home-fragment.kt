@@ -100,7 +100,7 @@ class HomeFragment : BasePageFragment() {
 
         val total = balances.optLong("totalBalanceMinor", 0L)
         hero.addView(
-            k.text(if (hide) "Rp••••••••" else Ui.idr(total), 29f, k.WHITE, "bold"),
+            k.autoSize(k.text(if (hide) "Rp••••••••" else Ui.idr(total), 29f, k.WHITE, "bold", maxLines = 1), 18, 29),
             MATCH, WRAP, mt = 8,
         )
 
@@ -116,7 +116,7 @@ class HomeFragment : BasePageFragment() {
             hero.addView(usedLine, MATCH, WRAP, mt = 10)
             val infoRow = k.row()
             infoRow.addView(k.text("Dari anggaran ${Ui.idr(limit)}", 11.5f, 0xFFA9C6BA.toInt(), "regular"), 0, WRAP, 1f)
-            infoRow.addView(k.text("${pct.toInt()}%", 11.5f, k.LIME, "bold"))
+            infoRow.addView(k.text("${pct.toInt()}%", 11.5f, k.LIME, "bold"), k.lp(WRAP, WRAP, ml = 8))
             hero.addView(infoRow, MATCH, WRAP, mt = 6)
             val trackColor = 0x33FFFFFF
             val fillColor = if (Ui.optString(budgetSummary, "status").uppercase() == "EXCEEDED" || pct > 100f) k.RED else k.LIME
@@ -323,8 +323,14 @@ class HomeFragment : BasePageFragment() {
         if (holder.isNotBlank()) {
             c.addView(k.text(holder, 10.5f, 0xB3FFFFFF.toInt(), maxLines = 1), MATCH, WRAP)
         }
+        val balanceText = if (hide) "Rp••••••" else Ui.idr(w.optLong("currentBalanceMinor", 0L))
+        val balanceSize = when {
+            balanceText.length >= 13 -> 13
+            balanceText.length >= 11 -> 15
+            else -> 17
+        }
         c.addView(
-            k.text(if (hide) "Rp••••••" else Ui.idr(w.optLong("currentBalanceMinor", 0L)), 17f, k.WHITE, "bold", maxLines = 1),
+            k.autoSize(k.text(balanceText, balanceSize.toFloat(), k.WHITE, "bold", maxLines = 1), 9, balanceSize),
             MATCH, WRAP, mt = 6,
         )
         frame.addView(c, FrameLayout.LayoutParams(MATCH, WRAP))
@@ -361,7 +367,7 @@ class HomeFragment : BasePageFragment() {
         } else {
             TxFormat.amount(type, amount)
         }
-        row.addView(k.text(amountText, 13f, TxFormat.color(type, k), "bold", Gravity.END), k.lp(WRAP, WRAP, ml = 8))
+        row.addView(k.endAmount(amountText, 13f, TxFormat.color(type, k)), k.lp(WRAP, WRAP, ml = 8))
         return row
     }
 

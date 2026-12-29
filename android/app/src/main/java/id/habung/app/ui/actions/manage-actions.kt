@@ -12,7 +12,7 @@ import java.time.LocalDate
 
 /**
  * Create/record forms for Kelola (accounts, categories, budgets, savings,
- * routines, investment transactions). Reusable dialog components come from
+ * routines). Reusable dialog components come from
  * ui/components; this class only owns field definitions and API payloads.
  */
 class ManageActions(
@@ -197,67 +197,6 @@ class ManageActions(
                     .put("reminder1dEnabled", true)
                 values["categoryId"]?.takeIf { it.isNotBlank() }?.let { body.put("categoryId", it) }
                 activity.submitRequest("POST", "/payment-routines", body, "Tambah Rutin", "manage")
-            }
-        }
-    }
-
-    fun showInvestmentTransactionDialog() {
-        Ui.background {
-            val result = api.request("GET", "/instruments")
-            Ui.post {
-                if (!result.ok) {
-                    Ui.showMessage(activity, "Gagal memuat instrumen", result.errorSummary())
-                    return@post
-                }
-                val instruments = try {
-                    val data = result.jsonObject().optJSONArray("data") ?: JSONArray()
-                    (0 until data.length()).mapNotNull { index ->
-                        val item = data.optJSONObject(index) ?: return@mapNotNull null
-                        if (!item.optBoolean("isTradable")) return@mapNotNull null
-                        val id = item.optString("id")
-                        val symbol = item.optString("symbol")
-                        val name = item.optString("name")
-                        val price = item.optString("price")
-                        if (id.isBlank()) null else Pair(id, "$symbol - $name (Rp$price)")
-                    }
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                if (instruments.isEmpty()) {
-                    Ui.showMessage(activity, "Tidak ada instrumen", "Jalankan seed lalu muat ulang.")
-                    return@post
-                }
-                val sides = listOf("BUY" to "Beli", "SELL" to "Jual")
-                val fields = listOf(
-                    FormField("side", "Aksi", FormFieldType.CHOICE, "BUY", sides),
-                    FormField("instrumentId", "Instrumen", FormFieldType.CHOICE, instruments.first().first, instruments),
-                    FormField("amountMinor", "Nominal beli (Rp, untuk BUY)", FormFieldType.TEXT, "100000", numeric = true),
-                    FormField("quantity", "Jumlah unit (untuk SELL)", FormFieldType.TEXT, "", numeric = true),
-                    FormField("note", "Catatan (opsional)", FormFieldType.TEXT),
-                )
-                Ui.form(activity, "Catat Investasi", fields) { values ->
-                    val body = JSONObject()
-                        .put("instrumentId", values["instrumentId"])
-                        .put("side", values["side"])
-                        .put("occurredAt", Instant.now().toString())
-                    if (values["side"] == "BUY") {
-                        val amount = values["amountMinor"]?.toLongOrNull()
-                        if (amount == null || amount <= 0) {
-                            Ui.showMessage(activity, "Nominal tidak valid", "Isi nominal beli.")
-                            return@form
-                        }
-                        body.put("amountMinor", amount)
-                    } else {
-                        val quantity = values["quantity"]?.toDoubleOrNull()
-                        if (quantity == null || quantity <= 0) {
-                            Ui.showMessage(activity, "Jumlah tidak valid", "Isi jumlah unit untuk penjualan.")
-                            return@form
-                        }
-                        body.put("quantity", quantity)
-                    }
-                    values["note"]?.takeIf { it.isNotBlank() }?.let { body.put("note", it) }
-                    activity.submitRequest("POST", "/investments/transactions", body, "Catat Investasi", "manage")
-                }
             }
         }
     }

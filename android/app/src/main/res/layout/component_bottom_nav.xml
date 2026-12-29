@@ -43,7 +43,12 @@
                 android:includeFontPadding="false"
                 android:text="@string/nav_home"
                 android:textColor="@color/habung_nav_text"
-                android:textSize="10.5sp" />
+                android:textSize="10.5sp"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="6sp"
+                android:autoSizeMaxTextSize="10.5sp"
+                android:autoSizeStepGranularity="0.5sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -74,7 +79,12 @@
                 android:includeFontPadding="false"
                 android:text="@string/nav_activity"
                 android:textColor="@color/habung_nav_text"
-                android:textSize="10.5sp" />
+                android:textSize="10.5sp"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="6sp"
+                android:autoSizeMaxTextSize="10.5sp"
+                android:autoSizeStepGranularity="0.5sp" />
         </LinearLayout>
 
         <Space
@@ -109,7 +119,12 @@
                 android:includeFontPadding="false"
                 android:text="@string/nav_manage"
                 android:textColor="@color/habung_nav_text"
-                android:textSize="10.5sp" />
+                android:textSize="10.5sp"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="6sp"
+                android:autoSizeMaxTextSize="10.5sp"
+                android:autoSizeStepGranularity="0.5sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -140,7 +155,12 @@
                 android:includeFontPadding="false"
                 android:text="@string/nav_profile"
                 android:textColor="@color/habung_nav_text"
-                android:textSize="10.5sp" />
+                android:textSize="10.5sp"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="6sp"
+                android:autoSizeMaxTextSize="10.5sp"
+                android:autoSizeStepGranularity="0.5sp" />
         </LinearLayout>
     </LinearLayout>
 

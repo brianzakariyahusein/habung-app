@@ -401,7 +401,7 @@ class NotificationPrefsPage : BasePageFragment() {
                         break
                     }
                 }
-                Ui.post {
+                Ui.post { if (!alive) return@post
                     if (ok) {
                         host.notifyDataChanged()
                     } else {
@@ -444,8 +444,6 @@ class NotificationPrefsPage : BasePageFragment() {
 
         sectionLabel(k, col, "LAINNYA")
         val otherCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
-        addToggleRow(otherCard, R.drawable.ic_zap, "Harga investasi", "Perubahan besar harga live", listOf("INVESTMENT_PRICE_CHANGE"))
-        profileDivider(k, otherCard)
         addToggleRow(otherCard, R.drawable.ic_gift, "Tips keuangan", "Ringkasan mingguan", listOf("FINANCE_TIPS", "WEEKLY_SUMMARY"))
         col.addView(otherCard, k.lp(MATCH, WRAP))
         attachRoot(scroll)
@@ -583,7 +581,7 @@ class SecurityPage : BasePageFragment() {
                 k.confirm("Keluarkan perangkat?", "\"$name\" tidak akan bisa mengakses akunmu lagi.", "Keluarkan") {
                     Ui.background {
                         val r = host.api.request("DELETE", "/devices/$id")
-                        Ui.post {
+                        Ui.post { if (!alive) return@post
                             if (r.ok) {
                                 k.toast("Perangkat dikeluarkan.")
                                 loadDevices()
@@ -651,7 +649,7 @@ class PrivacyPage : BasePageFragment() {
         fun patchField(field: String, value: Boolean, onRevert: () -> Unit) {
             Ui.background {
                 val r = host.api.request("PATCH", "/users/me/preferences", JSONObject().put(field, value))
-                Ui.post {
+                Ui.post { if (!alive) return@post
                     if (r.ok) {
                         host.notifyDataChanged()
                     } else {
@@ -812,7 +810,7 @@ class AppSettingsPage : BasePageFragment() {
         profileCardRow(k, aboutCard, R.drawable.ic_phone, "Syarat & ketentuan", "Versi 1.0.0", chevron = true) {
             k.alert(
                 "Habung · Versi 1.0.0",
-                "Habung membantumu mencatat pengeluaran, mengatur anggaran, menabung, dan memantau investasi dalam satu tempat.\n\nDengan menggunakan aplikasi ini kamu menyetujui pengelolaan data keuangan sesuai kebijakan privasi Habung. Data hanya digunakan untuk menampilkan ringkasan dan saran keuanganmu.",
+                "Habung membantumu mencatat pengeluaran, mengatur anggaran, dan menabung dalam satu tempat.\n\nDengan menggunakan aplikasi ini kamu menyetujui pengelolaan data keuangan sesuai kebijakan privasi Habung. Data hanya digunakan untuk menampilkan ringkasan dan saran keuanganmu.",
             )
         }
         col.addView(aboutCard, k.lp(MATCH, WRAP))
@@ -844,7 +842,7 @@ class AppSettingsPage : BasePageFragment() {
     private fun patchPrefs(body: JSONObject, onSuccess: () -> Unit) {
         Ui.background {
             val r = host.api.request("PATCH", "/users/me/preferences", body)
-            Ui.post {
+            Ui.post { if (!alive) return@post
                 if (r.ok) {
                     onSuccess()
                     host.notifyDataChanged()

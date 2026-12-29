@@ -95,7 +95,7 @@ class SavingsPage : BasePageFragment() {
         col.addView(k.spacer(14) as View)
         val hero = k.gradientCard(intArrayOf(0xFF0D3B30.toInt(), 0xFF082E25.toInt()), 22f, 18, 18)
         hero.addView(k.text("TOTAL TERKUMPUL", 11f, 0xFFC9E7D4.toInt(), "bold", spacing = 0.09f))
-        hero.addView(k.text(Ui.idr(totalCollected), 27f, k.WHITE, "bold"), k.lp(WRAP, WRAP, mt = 8))
+        hero.addView(k.autoSize(k.text(Ui.idr(totalCollected), 27f, k.WHITE, "bold", maxLines = 1), 15, 27), MATCH, WRAP, mt = 8)
         hero.addView(k.text("Dari total target ${Ui.idr(totalTarget)}", 12f, k.LIME, "semi"), k.lp(MATCH, WRAP, mt = 8))
         col.addView(hero, k.lp(MATCH, WRAP))
 
@@ -114,7 +114,7 @@ class SavingsPage : BasePageFragment() {
             row.addView(k.iconTile(Icons.category(icon), tileBgs[i % tileBgs.size], k.PRIMARY, 48, 16f, 24), k.lp(k.dp(48), k.dp(48), mr = 12))
             if (reached) {
                 row.addView(k.text(name, 14f, k.INK, "bold", maxLines = 1), 0, WRAP, 1f)
-                row.addView(k.text("${Ui.idr(collected)} terkumpul", 11.5f, k.PRIMARY, "semi"), k.lp(WRAP, WRAP, ml = 8))
+                row.addView(k.endAmount("${Ui.idr(collected)} terkumpul", 11.5f, k.PRIMARY, 8), k.lp(WRAP, WRAP, ml = 8))
             } else {
                 val c = k.column()
                 val top = k.row()
@@ -353,7 +353,7 @@ class SavingsDetailPage : BasePageFragment() {
         heroRow.addView(ring, k.lp(k.dp(84), k.dp(84), mr = 16))
         val heroCol = k.column()
         heroCol.addView(k.text("TERKUMPUL", 10.5f, 0xFFC9E7D4.toInt(), "bold", spacing = 0.08f))
-        heroCol.addView(k.text(Ui.idr(collected), 24f, k.WHITE, "bold", maxLines = 1), k.lp(MATCH, WRAP, mt = 6))
+        heroCol.addView(k.autoSize(k.text(Ui.idr(collected), 24f, k.WHITE, "bold", maxLines = 1), 12, 24), k.lp(MATCH, WRAP, mt = 6))
         heroCol.addView(k.text("${pct.toInt()}% dari ${Ui.idr(target)}", 12f, k.LIME, "semi"), k.lp(MATCH, WRAP, mt = 6))
         heroRow.addView(heroCol, k.lp(0, WRAP, 1f))
         hero.addView(heroRow, MATCH, WRAP)
@@ -369,8 +369,11 @@ class SavingsDetailPage : BasePageFragment() {
             left.addView(k.text(Ui.idr(remaining), 15f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 4))
             val right = k.card(18f, k.WHITE, 14, 12, k.LINE)
             right.addView(k.text("Perkiraan selesai", 11.5f, k.MUTED))
-            val estText = if (estDate != null) Ui.formatDate(estDate, "MMM yyyy") + if (targetDate != null) " · target ${Ui.formatDate(targetDate, "MMM yyyy")}" else "" else Ui.formatDate(targetDate!!, "MMM yyyy")
-            right.addView(k.text(estText, 14f, k.INK, "bold", maxLines = 1), k.lp(MATCH, WRAP, mt = 4))
+            val estText = if (estDate != null) Ui.formatDate(estDate, "MMM yyyy") else Ui.formatDate(targetDate!!, "MMM yyyy")
+            right.addView(k.text(estText, 15f, k.INK, "bold", maxLines = 1), k.lp(MATCH, WRAP, mt = 4))
+            if (estDate != null && targetDate != null) {
+                right.addView(k.text("Target ${Ui.formatDate(targetDate, "MMM yyyy")}", 10.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
+            }
             row.addView(left, k.lp(0, WRAP, 1f, mr = 6))
             row.addView(right, k.lp(0, WRAP, 1f, ml = 6))
             col.addView(row, k.lp(MATCH, WRAP))
@@ -412,7 +415,7 @@ class SavingsDetailPage : BasePageFragment() {
                 }
                 left.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 3))
                 row.addView(left, k.lp(0, WRAP, 1f))
-                row.addView(k.text("+${Ui.idr(c.optLong("amountMinor", 0L))}", 13f, k.GREEN, "bold"), k.lp(WRAP, WRAP, ml = 8))
+                row.addView(k.endAmount("+${Ui.idr(c.optLong("amountMinor", 0L))}", 13f, k.GREEN), k.lp(WRAP, WRAP, ml = 8))
                 histCard.addView(row, MATCH, WRAP)
                 if (idx != valid.lastIndex) {
                     val d = View(k.ctx)
@@ -436,7 +439,7 @@ class SavingsDetailPage : BasePageFragment() {
             k.confirm("Arsipkan target?", "\"$name\" akan diarsipkan dan tidak tampil di daftar tabungan.", "Arsipkan") {
                 Ui.background {
                     val res = host.api.request("DELETE", "/savings-goals/$goalId")
-                    Ui.post {
+                    Ui.post { if (!alive) return@post
                         if (res.ok) {
                             k.toast("Target diarsipkan.")
                             host.notifyDataChanged()
@@ -518,6 +521,7 @@ class SavingsContributionPage : BasePageFragment() {
             chipViews.add(value to tv)
             chipRow.addView(tv, k.lp(0, WRAP, 1f, ml = if (quick.first().first == value) 0 else 8))
         }
+        styleQuick(null)
         col.addView(chipRow, k.lp(MATCH, WRAP, mt = 12))
 
         val accPicker = k.picker("Pilih akun", "Dari akun")

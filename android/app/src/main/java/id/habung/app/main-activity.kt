@@ -7,7 +7,9 @@ import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import id.habung.app.capture.AccessTokenProvider
@@ -71,6 +73,8 @@ class MainActivity : AppCompatActivity() {
         private set
     /** Budget warning overlay is shown at most once per app session. */
     var warnedBudgetThisSession: Boolean = false
+    /** True while the shell (top bar / bottom nav) is shown; drives system-bar inset padding. */
+    private var shellMode: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +88,20 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // targetSdk 35+ draws edge-to-edge: inset the shell below the status bar and above the
+        // navigation bar / keyboard. Auth + splash screens handle their own insets in XML.
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
+            if (shellMode) {
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+                )
+                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            } else {
+                v.setPadding(0, 0, 0, 0)
+            }
+            insets
+        }
         binding.topBar.onBellClick = { NotificationsSheet.show(this) }
         binding.bottomNav.onTabSelected = { tab ->
             if (tab == "add") TransactionSheets.showChooser(this) else showTab(tab)
@@ -109,6 +127,7 @@ class MainActivity : AppCompatActivity() {
             currentTab = savedInstanceState.getString(KEY_TAB, "home")
             if (session.isLoggedIn()) {
                 initCaptureRuntime()
+                setShellMode(true)
                 refreshChrome()
             } else {
                 val onSplash = supportFragmentManager.findFragmentById(R.id.pageContainer) is SplashFragment
@@ -157,6 +176,15 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNav.visibility = View.GONE
         binding.chatFab.visibility = View.GONE
         binding.bottomNav.setActiveTab("")
+        shellMode = false
+        ViewCompat.requestApplyInsets(binding.root)
+    }
+
+    private fun setShellMode(on: Boolean) {
+        if (shellMode != on) {
+            shellMode = on
+            ViewCompat.requestApplyInsets(binding.root)
+        }
     }
 
     fun onAuthenticated() {
@@ -252,6 +280,7 @@ class MainActivity : AppCompatActivity() {
             "profile" -> ProfileFragment()
             else -> HomeFragment()
         }
+        setShellMode(true)
         replacePage(fragment)
         binding.bottomNav.setActiveTab(currentTab)
         refreshChrome()

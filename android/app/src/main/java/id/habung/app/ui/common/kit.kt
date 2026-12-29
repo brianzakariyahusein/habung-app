@@ -328,6 +328,31 @@ class Kit(val ctx: Context) {
     fun label(t: String, color: Int = PRIMARY, size: Float = 11f): TextView =
         text(t, size, color, "bold", spacing = 0.09f)
 
+    /**
+     * Lets a single-line TextView shrink (down to [minSp]) so long balances/amounts never clip on
+     * narrow phones or with large system font scales. Width must be bounded (MATCH_PARENT, weight or
+     * maxWidth) for auto-size to take effect.
+     */
+    fun autoSize(tv: TextView, minSp: Int, maxSp: Int): TextView {
+        tv.setAutoSizeTextTypeUniformWithConfiguration(
+            minSp.coerceAtLeast(6), maxSp.coerceAtLeast(minSp), 1, TypedValue.COMPLEX_UNIT_SP,
+        )
+        return tv
+    }
+
+    /**
+     * Single-line trailing amount (right aligned in a row) that shrinks instead of clipping or
+     * squeezing the title column out on narrow phones / large system font scales.
+     */
+    fun endAmount(t: String, size: Float, color: Int, minSp: Int = 9): TextView {
+        val tv = autoSize(text(t, size, color, "bold", Gravity.END, maxLines = 1), minSp, size.toInt().coerceAtLeast(minSp))
+        tv.maxWidth = dp((screenWidthDp() * 0.42f).toInt())
+        return tv
+    }
+
+    /** Current window width in dp (density-independent pixels). */
+    fun screenWidthDp(): Int = (ctx.resources.displayMetrics.widthPixels / density).toInt()
+
     fun sectionTitle(t: String, action: String? = null, onAction: (() -> Unit)? = null): LinearLayout {
         val r = row()
         r.add(text(t, 19f, INK, "bold"), 0, WRAP, 1f)
@@ -668,7 +693,7 @@ class Kit(val ctx: Context) {
         }
 
     fun segmentChip(t: String, selected: Boolean, onClick: () -> Unit): TextView {
-        val tv = text(t, 13f, if (selected) INK else MUTED, "semi", Gravity.CENTER, maxLines = 1)
+        val tv = autoSize(text(t, 13f, if (selected) INK else MUTED, "semi", Gravity.CENTER, maxLines = 1), 7, 13)
         tv.gravity = Gravity.CENTER
         tv.minHeight = dp(44)
         tv.background = rect(if (selected) SOFT_STRONG else WHITE, 13f, if (selected) null else LINE, 1f, ripple = true)
@@ -722,7 +747,7 @@ class Kit(val ctx: Context) {
         handleRow.addView(handle, LinearLayout.LayoutParams(dp(40), dp(4)))
         col.addView(handleRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
         val content = column()
-        val scroll = ScrollView(ctx)
+        val scroll = BoundedScrollView(ctx)
         scroll.isFillViewport = false
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
@@ -739,6 +764,28 @@ class Kit(val ctx: Context) {
         }
         if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
         return Sheet(dialog, content, scroll)
+    }
+}
+
+/**
+ * ScrollView that never grows taller than [maxHeightFraction] of the screen even when its parent
+ * hands it an unbounded height spec (e.g. a WRAP_CONTENT bottom-sheet dialog). Without this, tall
+ * sheet content on short phones or large font scales overflows the window and the bottom actions
+ * become unreachable.
+ */
+class BoundedScrollView(context: Context) : ScrollView(context) {
+    var maxHeightFraction: Float = 0.86f
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mode = MeasureSpec.getMode(heightMeasureSpec)
+        val size = MeasureSpec.getSize(heightMeasureSpec)
+        val cap = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
+        val spec = if (mode == MeasureSpec.UNSPECIFIED || size > cap) {
+            MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
+        } else {
+            heightMeasureSpec
+        }
+        super.onMeasure(widthMeasureSpec, spec)
     }
 }
 

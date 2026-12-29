@@ -271,7 +271,7 @@ class ChatFragment : BasePageFragment() {
         val title = k.text(typeLabel, 15f, k.INK, "bold")
         card.addView(title, k.lp(MATCH, WRAP, mt = 8))
         val amount = draft.optLong("amountMinor", 0L)
-        card.addView(k.text(Ui.idr(amount), 22f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 6))
+        card.addView(k.autoSize(k.text(Ui.idr(amount), 22f, k.INK, "bold", maxLines = 1), 13, 22), MATCH, WRAP, mt = 6)
         val details = ArrayList<String>()
         detailLine(draft, "accountName")?.let { details.add("Akun: $it") }
         detailLine(draft, "description")?.let { details.add("Catatan: $it") }
