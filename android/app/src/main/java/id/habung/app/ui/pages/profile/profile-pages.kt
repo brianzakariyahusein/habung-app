@@ -111,16 +111,16 @@ class ProfileEditPage : BasePageFragment() {
         profileSubHeader(this, k, col, "Edit profil", "Perbarui foto dan data dirimu.") { host.onBackPressedDispatcher.onBackPressed() }
 
         val avatar = FrameLayout(k.ctx)
-        avatar.background = k.shape(k.SOFT_STRONG, 26f)
+        avatar.background = k.circleBg(0xFFD6E9DB.toInt(), 96, rippleColor = null)
         avatar.addView(k.icon(R.drawable.ic_nav_person, 36, k.PRIMARY), FrameLayout.LayoutParams(k.dp(36), k.dp(36), Gravity.CENTER))
-        col.addView(avatar, k.lp(k.dp(104), k.dp(58), gravity = Gravity.CENTER_HORIZONTAL, mt = 16))
+        col.addView(avatar, k.lp(k.dp(96), k.dp(96), gravity = Gravity.CENTER_HORIZONTAL, mt = 18))
         val photoChip = k.text("Ubah foto", 13f, k.PRIMARY, "bold", Gravity.CENTER)
         photoChip.gravity = Gravity.CENTER
         photoChip.background = k.rect(k.SOFT, 14f, ripple = true)
-        photoChip.setPadding(k.dp(22), k.dp(10), k.dp(22), k.dp(10))
+        photoChip.setPadding(k.dp(24), k.dp(9), k.dp(24), k.dp(9))
         photoChip.isClickable = true
         photoChip.setOnClickListener { k.toast("Unggah foto belum tersedia di aplikasi ini") }
-        col.addView(photoChip, k.lp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, mt = 8))
+        col.addView(photoChip, k.lp(WRAP, WRAP, gravity = Gravity.CENTER_HORIZONTAL, mt = 12))
 
         val name = k.field("Nama lengkap")
         col.addView(k.fieldLabel("Nama lengkap"), k.lp(MATCH, WRAP, mt = 16, mb = 6))
@@ -129,14 +129,14 @@ class ProfileEditPage : BasePageFragment() {
 
         val email = k.field("Email")
         email.edit.isEnabled = false
-        email.edit.setTextColor(k.MUTED)
+        email.edit.setTextColor(k.INK)
         col.addView(k.fieldLabel("Email"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
         col.addView(email.root, k.lp(MATCH, WRAP))
         emailField = email
 
         val phone = k.field("Nomor telepon")
         phone.edit.isEnabled = false
-        phone.edit.setTextColor(k.MUTED)
+        phone.edit.setTextColor(k.INK)
         col.addView(k.fieldLabel("Nomor telepon"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
         col.addView(phone.root, k.lp(MATCH, WRAP))
         phoneField = phone
@@ -200,7 +200,7 @@ class ProfileEditPage : BasePageFragment() {
     }
 }
 
-// ---------- Personalisasi ----------
+// ---------- Preferensi AI ----------
 
 class PersonalizationPage : BasePageFragment() {
     override fun chrome(): Chrome = Chrome.SUB_NAV
@@ -208,11 +208,9 @@ class PersonalizationPage : BasePageFragment() {
     override fun buildView(root: FrameLayout) {}
 
     private var loadingNow = false
-    private var theme = "SYSTEM"
     private var aiSuggestions = true
     private var weeklySummary = true
     private var saving = false
-    private var themeSub: android.widget.TextView? = null
     private var toggleAi: ToggleView? = null
     private var toggleWeekly: ToggleView? = null
     private var saveBtn: android.widget.TextView? = null
@@ -225,49 +223,29 @@ class PersonalizationPage : BasePageFragment() {
         loadPrefs()
     }
 
-    private fun themeLabel(code: String): String = when (code.uppercase()) {
-        "LIGHT" -> "Terang"
-        "DARK" -> "Gelap"
-        else -> "Sistem"
-    }
-
     private fun buildUi() {
         val (scroll, col) = bareScroll(150, 20)
         scroll.setPadding(0, k.dp(10), 0, k.dp(150))
         col.setPadding(k.dp(20), 0, k.dp(20), 0)
-        profileSubHeader(this, k, col, "Personalisasi", "Atur tampilan dan bahasa aplikasi.") { host.onBackPressedDispatcher.onBackPressed() }
+        profileSubHeader(this, k, col, "Preferensi AI", "Asisten dan saran keuangan.") { host.onBackPressedDispatcher.onBackPressed() }
 
-        sectionLabel(k, col, "TAMPILAN")
-        val displayCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
-        val (themeRowSub, _) = profileCardRow(k, displayCard, R.drawable.ic_zap, "Tema", themeLabel(theme), chevron = true) { pickTheme() }
-        themeSub = themeRowSub
-        profileDivider(k, displayCard)
-        profileCardRow(k, displayCard, R.drawable.ic_phone, "Bahasa", "Bahasa Indonesia", chevron = true) {
-            k.alert("Bahasa", "Saat ini Habung hanya tersedia dalam Bahasa Indonesia.")
-        }
-        profileDivider(k, displayCard)
-        profileCardRow(k, displayCard, R.drawable.ic_bag, "Mata uang", "Rupiah (Rp)", chevron = true) {
-            k.alert("Mata uang", "Semua transaksi dicatat dalam Rupiah (IDR).")
-        }
-        col.addView(displayCard, k.lp(MATCH, WRAP))
-
-        sectionLabel(k, col, "BERANDA")
+        sectionLabel(k, col, "ASISTEN AI")
         val homeCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
-        var ta: ToggleView? = null
-        var tw: ToggleView? = null
-        val (_, rowAi) = profileCardRow(k, homeCard, R.drawable.ic_heart, "Tampilkan saran AI", "Rekomendasi di beranda", trailing = profileToggle(k, aiSuggestions) { checked -> aiSuggestions = checked; ta?.isChecked = checked }, chevron = false) {
-            aiSuggestions = !aiSuggestions
-            ta?.isChecked = aiSuggestions
+        val toggleAiV = profileToggle(k, aiSuggestions) { checked -> aiSuggestions = checked }
+        toggleAi = toggleAiV
+        profileCardRow(k, homeCard, R.drawable.ic_sparkle, "Tampilkan saran AI", "Rekomendasi di beranda", trailing = toggleAiV, chevron = false) {
+            val next = !toggleAiV.isChecked
+            toggleAiV.isChecked = next
+            aiSuggestions = next
         }
-        ta = (rowAi as? android.view.ViewGroup)?.let { if (it.childCount > 0) it.getChildAt(it.childCount - 1) as? ToggleView else null }
-        toggleAi = ta
         profileDivider(k, homeCard)
-        val (_, rowWk) = profileCardRow(k, homeCard, R.drawable.ic_tv, "Ringkasan mingguan", "Tampil di beranda", trailing = profileToggle(k, weeklySummary) { checked -> weeklySummary = checked; tw?.isChecked = checked }, chevron = false) {
-            weeklySummary = !weeklySummary
-            tw?.isChecked = weeklySummary
+        val toggleWeeklyV = profileToggle(k, weeklySummary) { checked -> weeklySummary = checked }
+        toggleWeekly = toggleWeeklyV
+        profileCardRow(k, homeCard, R.drawable.ic_tv, "Ringkasan mingguan", "Tampil di beranda", trailing = toggleWeeklyV, chevron = false) {
+            val next = !toggleWeeklyV.isChecked
+            toggleWeeklyV.isChecked = next
+            weeklySummary = next
         }
-        tw = (rowWk as? android.view.ViewGroup)?.let { if (it.childCount > 0) it.getChildAt(it.childCount - 1) as? ToggleView else null }
-        toggleWeekly = tw
         col.addView(homeCard, k.lp(MATCH, WRAP))
 
         val save = k.btnPrimary("Simpan perubahan")
@@ -276,21 +254,6 @@ class PersonalizationPage : BasePageFragment() {
         attachRoot(scroll)
 
         save.setOnClickListener { submit() }
-    }
-
-    private fun pickTheme() {
-        val codes = listOf("LIGHT", "DARK", "SYSTEM")
-        val labels = codes.map { themeLabel(it) }.toTypedArray()
-        val checked = codes.indexOf(theme.uppercase()).coerceAtLeast(0)
-        android.app.AlertDialog.Builder(k.ctx)
-            .setTitle("Tema")
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
-                theme = codes[which]
-                themeSub?.text = themeLabel(theme)
-                dialog.dismiss()
-            }
-            .setNegativeButton("Batal", null)
-            .show()
     }
 
     private fun loadPrefs() {
@@ -304,10 +267,8 @@ class PersonalizationPage : BasePageFragment() {
             }
             try {
                 val p = res.jsonObject()
-                theme = Ui.optString(p, "theme").ifBlank { "SYSTEM" }
                 aiSuggestions = p.optBoolean("aiHomeSuggestionsEnabled", true)
                 weeklySummary = p.optBoolean("weeklyAiSummaryEnabled", true)
-                themeSub?.text = themeLabel(theme)
                 toggleAi?.isChecked = aiSuggestions
                 toggleWeekly?.isChecked = weeklySummary
             } catch (_: Exception) {
@@ -321,7 +282,6 @@ class PersonalizationPage : BasePageFragment() {
         saveBtn?.isEnabled = false
         saveBtn?.alpha = 0.6f
         val body = JSONObject()
-            .put("theme", theme)
             .put("aiHomeSuggestionsEnabled", aiSuggestions)
             .put("weeklyAiSummaryEnabled", weeklySummary)
         apiCall("PATCH", "/users/me/preferences", body) { res ->
@@ -329,7 +289,7 @@ class PersonalizationPage : BasePageFragment() {
             saveBtn?.isEnabled = true
             saveBtn?.alpha = 1f
             if (res.ok) {
-                k.toast("Preferensi berhasil disimpan.")
+                k.toast("Preferensi AI berhasil disimpan.")
                 host.notifyDataChanged()
             } else {
                 k.toast("Gagal menyimpan: " + apiError(res))
@@ -452,6 +412,8 @@ class NotificationPrefsPage : BasePageFragment() {
 
         sectionLabel(k, col, "LAINNYA")
         val otherCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
+        addToggleRow(otherCard, R.drawable.ic_zap, "Harga investasi", "Perubahan besar harga live", listOf("INVESTMENT_PRICE_CHANGE"))
+        profileDivider(k, otherCard)
         addToggleRow(otherCard, R.drawable.ic_gift, "Tips keuangan", "Ringkasan mingguan", listOf("FINANCE_TIPS", "WEEKLY_SUMMARY"))
         col.addView(otherCard, k.lp(MATCH, WRAP))
         attachRoot(scroll)
@@ -522,7 +484,7 @@ class SecurityPage : BasePageFragment() {
 
         sectionLabel(k, col, "PERANGKAT")
         val perangkatCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
-        val (devSub, _) = profileCardRow(k, perangkatCard, R.drawable.ic_card, "Perangkat terhubung", "Memuat perangkat…", chevron = true) {
+        val (devSub, _) = profileCardRow(k, perangkatCard, R.drawable.ic_tv, "Perangkat terhubung", "Memuat perangkat…", chevron = true) {
             showDevicesDialog()
         }
         deviceSub = devSub
@@ -685,8 +647,6 @@ class PrivacyPage : BasePageFragment() {
         addToggle(R.drawable.ic_phone, "Analitik penggunaan", "Bantu kami meningkatkan Habung", "usageAnalyticsEnabled", prefs.optBoolean("usageAnalyticsEnabled", false))
         profileDivider(k, dataCard)
         addToggle(R.drawable.ic_heart, "Saran personal", "Gunakan pola belanjamu", "personalizationEnabled", prefs.optBoolean("personalizationEnabled", true))
-        profileDivider(k, dataCard)
-        addToggle(R.drawable.ic_lock, "Sembunyikan saldo", "Tampilkan •••• di beranda", "hideBalance", prefs.optBoolean("hideBalance", false))
         col.addView(dataCard, k.lp(MATCH, WRAP))
 
         sectionLabel(k, col, "KELOLA")
@@ -724,6 +684,10 @@ class AppSettingsPage : BasePageFragment() {
     private var currentHome = "BERANDA"
     private var currentDateFormat = "dd MMM yyyy"
     private var currentMonthStart = 1
+    private var themeSub: android.widget.TextView? = null
+    private var langSub: android.widget.TextView? = null
+    private var currentTheme = "SYSTEM"
+    private var currentLanguage = "id-ID"
     private var adminSlot: LinearLayout? = null
     private var gmailSub: android.widget.TextView? = null
     private var adminLoaded = false
@@ -755,6 +719,33 @@ class AppSettingsPage : BasePageFragment() {
 
     private fun dateLabel(code: String): String = dateLabels.getOrElse(dateCodes.indexOf(code)) { code.uppercase() }
 
+    private fun themeLabel(code: String): String = when (code.uppercase()) {
+        "LIGHT" -> "Terang"
+        "DARK" -> "Gelap"
+        else -> "Sistem"
+    }
+
+    private fun languageLabel(code: String): String =
+        if (code.lowercase().startsWith("en")) "English" else "Bahasa Indonesia"
+
+    private fun pickTheme() {
+        val codes = listOf("LIGHT", "DARK", "SYSTEM")
+        val labels = codes.map { themeLabel(it) }.toTypedArray()
+        val checked = codes.indexOf(currentTheme.uppercase()).coerceAtLeast(0)
+        android.app.AlertDialog.Builder(k.ctx)
+            .setTitle("Tema")
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                val code = codes[which]
+                patchPrefs(JSONObject().put("theme", code)) {
+                    currentTheme = code
+                    themeSub?.text = themeLabel(code)
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
     private fun buildUi() {
         val (scroll, col) = bareScroll(150, 20)
         scroll.setPadding(0, k.dp(10), 0, k.dp(150))
@@ -779,7 +770,7 @@ class AppSettingsPage : BasePageFragment() {
         }
         homeSub = hSub
         profileDivider(k, umumCard)
-        val (dSub, _) = profileCardRow(k, umumCard, R.drawable.ic_calendar, "Format tanggal", dateLabel(currentDateFormat), chevron = true) {
+        val (dSub, _) = profileCardRow(k, umumCard, R.drawable.ic_bag, "Format tanggal", dateLabel(currentDateFormat), chevron = true) {
             android.app.AlertDialog.Builder(k.ctx)
                 .setTitle("Format tanggal")
                 .setSingleChoiceItems(dateLabels.toTypedArray(), dateCodes.indexOf(currentDateFormat).coerceAtLeast(0)) { dialog, which ->
@@ -796,7 +787,7 @@ class AppSettingsPage : BasePageFragment() {
         }
         dateSub = dSub
         profileDivider(k, umumCard)
-        val (mSub, _) = profileCardRow(k, umumCard, R.drawable.ic_bag, "Awal bulan anggaran", "Tanggal $currentMonthStart", chevron = true) {
+        val (mSub, _) = profileCardRow(k, umumCard, R.drawable.ic_phone, "Awal bulan anggaran", "Tanggal $currentMonthStart", chevron = true) {
             val days = (1..28).map { "Tanggal $it" }.toTypedArray()
             android.app.AlertDialog.Builder(k.ctx)
                 .setTitle("Awal bulan anggaran")
@@ -812,6 +803,20 @@ class AppSettingsPage : BasePageFragment() {
                 .show()
         }
         monthStartSub = mSub
+        profileDivider(k, umumCard)
+        val (tSub, _) = profileCardRow(k, umumCard, R.drawable.ic_zap, "Tema", themeLabel(currentTheme), chevron = true) {
+            pickTheme()
+        }
+        themeSub = tSub
+        profileDivider(k, umumCard)
+        val (lSub, _) = profileCardRow(k, umumCard, R.drawable.ic_phone, "Bahasa", languageLabel(currentLanguage), chevron = true) {
+            k.alert("Bahasa", "Saat ini Habung hanya tersedia dalam Bahasa Indonesia.")
+        }
+        langSub = lSub
+        profileDivider(k, umumCard)
+        profileCardRow(k, umumCard, R.drawable.ic_bag, "Mata uang", "Rupiah (Rp)", chevron = true) {
+            k.alert("Mata uang", "Semua transaksi dicatat dalam Rupiah (IDR).")
+        }
         col.addView(umumCard, k.lp(MATCH, WRAP))
 
         sectionLabel(k, col, "TENTANG")
@@ -985,9 +990,13 @@ class AppSettingsPage : BasePageFragment() {
                 // keep the app default matching the stored format
                 Ui.dateStyle = currentDateFormat
                 currentMonthStart = p.optInt("budgetMonthStartDay", 1).coerceIn(1, 28)
+                currentTheme = Ui.optString(p, "theme").ifBlank { "SYSTEM" }
+                currentLanguage = Ui.optString(p, "language").ifBlank { "id-ID" }
                 homeSub?.text = homeLabel(currentHome)
                 dateSub?.text = dateLabel(currentDateFormat)
                 monthStartSub?.text = "Tanggal $currentMonthStart"
+                themeSub?.text = themeLabel(currentTheme)
+                langSub?.text = languageLabel(currentLanguage)
             } catch (_: Exception) {
             }
         }

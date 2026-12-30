@@ -64,6 +64,8 @@ class MainActivity : AppCompatActivity() {
         private set
     /** Tab the Aktivitas page should show next time it is created (e.g. after adding a routine). */
     var activityInitialTab: String = "transactions"
+    /** Account filter queued for the next Aktivitas page creation (set from Detail akun). */
+    private var pendingActivityAccount: Pair<String, String>? = null
     /** Bumped after every successful mutation so visible pages refresh. */
     var dataVersion: Long = 0L
         private set
@@ -296,6 +298,20 @@ class MainActivity : AppCompatActivity() {
         refreshUnread()
     }
 
+    /** Opens the Aktivitas tab pre-filtered to a single account (from Detail akun). */
+    fun openActivityForAccount(accountId: String, accountName: String) {
+        activityInitialTab = "transactions"
+        pendingActivityAccount = accountId to accountName
+        showTab("activity")
+    }
+
+    /** Returns and clears the queued Aktivitas account filter, if any. */
+    fun consumePendingActivityAccount(): Pair<String, String>? {
+        val pending = pendingActivityAccount
+        pendingActivityAccount = null
+        return pending
+    }
+
     /** Pushes a sub page on the back stack; its [ChromeAware.chrome] controls the shell. */
     fun open(fragment: Fragment) {
         closeNavMenu()
@@ -387,11 +403,11 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- bottom-nav (+) radial quick menu ----------------
 
-    /** Full-screen layer for the (+) menu: a dim scrim, 3 round actions and the AI button. */
+    /** Full-screen layer for the (+) menu: transparent tap-catcher, 3 round actions and the AI button. */
     private fun setupNavMenu() {
         val overlay = FrameLayout(this)
         overlay.visibility = View.GONE
-        overlay.setBackgroundColor(0x99082E25.toInt())
+        // No dimmed scrim behind the menu (per design revision): tapping outside still closes it.
         overlay.isClickable = true
         overlay.setOnClickListener { closeNavMenu() }
         binding.root.addView(
@@ -401,12 +417,20 @@ class MainActivity : AppCompatActivity() {
         navMenuOverlay = overlay
     }
 
-    private data class NavAction(val label: String, val iconRes: Int, val kind: String, val dxDp: Float, val dyDp: Float)
+    private data class NavAction(
+        val label: String,
+        val iconRes: Int,
+        val kind: String,
+        val dxDp: Float,
+        val dyDp: Float,
+        val bgColor: Int,
+        val tintColor: Int,
+    )
 
     /**
-     * Figma navigation spec: pressing (+) shows three round buttons around the (+) position —
-     * Penambahan uang, Transfer antar akun and Pengeluaran uang — while the (+) itself turns into
-     * the AI button. Tapping the scrim, a nav tab, back, or any action closes the menu.
+     * Figma navigation spec: pressing (+) shows three soft-coloured round buttons around the (+)
+     * slot (blue transfer on top, red expense on the left, green income on the right) while the (+)
+     * itself turns into the AI button. Tapping outside, a nav tab, back, or any action closes it.
      */
     private fun openNavMenu() {
         if (!session.isLoggedIn() || navMenuOpen || binding.bottomNav.visibility != View.VISIBLE) return
@@ -424,52 +448,42 @@ class MainActivity : AppCompatActivity() {
         overlay.visibility = View.VISIBLE
         overlay.animate().alpha(1f).setDuration(160L).start()
 
-        val radius = 140f
-        val sideX = (radius * kotlin.math.sin(Math.toRadians(62.0))).toFloat()
-        val sideY = (radius * kotlin.math.cos(Math.toRadians(62.0))).toFloat()
+        // Three buttons sit 65dp from the (+) center at 0° / ±60°, as in the Figma spec.
+        val radius = 65f
+        val sideX = (radius * kotlin.math.sin(Math.toRadians(60.0))).toFloat()
+        val sideY = (radius * kotlin.math.cos(Math.toRadians(60.0))).toFloat()
         val actions = listOf(
-            NavAction("Penambahan uang", R.drawable.ic_arrow_up, "INCOME", -sideX, -sideY),
-            NavAction("Transfer antar akun", R.drawable.ic_swap, "TRANSFER", 0f, -radius),
-            NavAction("Pengeluaran uang", R.drawable.ic_arrow_dn, "EXPENSE", sideX, -sideY),
+            NavAction("Transfer antar akun", R.drawable.ic_money_transfer, "TRANSFER", 0f, -radius, 0xFFDFEDFD.toInt(), 0xFF0066BB.toInt()),
+            NavAction("Pengeluaran uang", R.drawable.ic_money_out, "EXPENSE", -sideX, -sideY, 0xFFFBE7DC.toInt(), 0xFFDD4726.toInt()),
+            NavAction("Penambahan uang", R.drawable.ic_money_in, "INCOME", sideX, -sideY, 0xFFDFF1E3.toInt(), 0xFF00875F.toInt()),
         )
+        val buttonDp = 42
         val animated = ArrayList<Pair<View, Pair<Float, Float>>>()
         actions.forEach { action ->
-            val item = LinearLayout(this)
-            item.orientation = LinearLayout.VERTICAL
-            item.gravity = Gravity.CENTER_HORIZONTAL
-            item.isClickable = true
-            item.contentDescription = action.label
-
-            val circle = FrameLayout(this)
-            circle.background = k.circleBg(k.WHITE, 54, null, 1f, rippleColor = 0x1F005541)
-            circle.elevation = k.dpf(8f)
-            circle.addView(k.icon(action.iconRes, 25, k.PRIMARY), FrameLayout.LayoutParams(k.dp(25), k.dp(25), Gravity.CENTER))
-            item.addView(circle, LinearLayout.LayoutParams(k.dp(54), k.dp(54)))
-
-            val label = k.text(action.label, 11.5f, k.WHITE, "semi", Gravity.CENTER, lineMult = 1.15f, maxLines = 2)
-            label.maxWidth = k.dp(104)
-            item.addView(label, k.lp(WRAP, WRAP, mt = 7))
-
-            item.setOnClickListener {
+            val button = FrameLayout(this)
+            button.background = k.circleBg(action.bgColor, buttonDp, rippleColor = 0x1F000000)
+            button.isClickable = true
+            button.contentDescription = action.label
+            button.addView(
+                k.icon(action.iconRes, 24, action.tintColor),
+                FrameLayout.LayoutParams(k.dp(24), k.dp(24), Gravity.CENTER),
+            )
+            button.setOnClickListener {
                 closeNavMenu()
                 TransactionSheets.showForm(this, action.kind)
             }
-
             val dxPx = k.dpf(action.dxDp)
             val dyPx = k.dpf(action.dyDp)
-            val textW = label.paint.measureText(action.label).coerceAtMost(k.dpf(104f))
-            val itemW = maxOf(k.dpf(54f), textW)
-            val lp = FrameLayout.LayoutParams(WRAP, WRAP)
-            lp.leftMargin = (cx + dxPx - itemW / 2f).toInt()
-            lp.topMargin = (cy + dyPx - k.dpf(27f)).toInt()
-            overlay.addView(item, lp)
-            animated.add(item to Pair(dxPx, dyPx))
+            val lp = FrameLayout.LayoutParams(k.dp(buttonDp), k.dp(buttonDp))
+            lp.leftMargin = (cx + dxPx - k.dpf(buttonDp / 2f)).toInt()
+            lp.topMargin = (cy + dyPx - k.dpf(buttonDp / 2f)).toInt()
+            overlay.addView(button, lp)
+            animated.add(button to Pair(dxPx, dyPx))
         }
 
         // The (+) slot turns into the AI button while the menu is open.
         val ai = FrameLayout(this)
         ai.background = k.circleBg(k.LIME, 46, k.WHITE, 2f)
-        ai.elevation = k.dpf(12f)
         ai.isClickable = true
         ai.contentDescription = "Chat AI"
         ai.addView(k.icon(R.drawable.ic_sparkle, 22, k.DARK), FrameLayout.LayoutParams(k.dp(22), k.dp(22), Gravity.CENTER))

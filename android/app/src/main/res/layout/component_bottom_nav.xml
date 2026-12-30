@@ -8,7 +8,6 @@
         android:layout_gravity="bottom"
         android:background="@drawable/bg_nav_pill"
         android:baselineAligned="false"
-        android:elevation="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -168,7 +167,6 @@
         android:layout_gravity="top|center_horizontal"
         android:background="@drawable/bg_nav_add"
         android:clickable="true"
-        android:elevation="12dp"
         android:focusable="true">
 
         <ImageView

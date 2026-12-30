@@ -59,7 +59,6 @@ class ProfileFragment : BasePageFragment() {
 
     private fun render(me: JSONObject) {
         val profile = me.optJSONObject("profile") ?: JSONObject()
-        val prefs = me.optJSONObject("preferences") ?: JSONObject()
         val fullName = Ui.optString(profile, "fullName").ifBlank { "Pengguna Habung" }
         val email = Ui.optString(me, "email")
 
@@ -74,15 +73,15 @@ class ProfileFragment : BasePageFragment() {
         val hero = k.gradientCard(intArrayOf(0xFF103A2F.toInt(), 0xFF082E25.toInt()), 22f, 16, 14)
         val heroRow = k.row()
         val avatar = FrameLayout(k.ctx)
-        avatar.background = k.shape(k.LIME, 18f)
+        avatar.background = k.shape(k.LIME, 16f)
         avatar.addView(
-            k.icon(R.drawable.ic_nav_person, 28, k.DARK),
-            FrameLayout.LayoutParams(k.dp(28), k.dp(28), android.view.Gravity.CENTER),
+            k.icon(R.drawable.ic_nav_person, 26, k.DARK),
+            FrameLayout.LayoutParams(k.dp(26), k.dp(26), android.view.Gravity.CENTER),
         )
-        heroRow.addView(avatar, k.lp(k.dp(52), k.dp(52), mr = 12))
+        heroRow.addView(avatar, k.lp(k.dp(48), k.dp(48), mr = 12))
         val heroCol = k.column()
-        heroCol.addView(k.text(fullName, 19f, k.WHITE, "bold", maxLines = 1))
-        heroCol.addView(k.text(email, 12f, 0xFFC9E7D4.toInt(), maxLines = 1), k.lp(MATCH, WRAP, mt = 3))
+        heroCol.addView(k.text(fullName, 20f, k.WHITE, "bold", maxLines = 1))
+        heroCol.addView(k.text(email, 12.5f, 0xFFC9E7D4.toInt(), maxLines = 1), k.lp(MATCH, WRAP, mt = 3))
         heroRow.addView(heroCol, k.lp(0, WRAP, 1f))
         hero.addView(heroRow, MATCH, WRAP)
         col.addView(hero, k.lp(MATCH, WRAP, mt = 2))
@@ -101,17 +100,10 @@ class ProfileFragment : BasePageFragment() {
 
         // ----- Preferensi -----
         col.addView(k.text("Preferensi", 19f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 12, mb = 5))
-        val themeText = when (Ui.optString(prefs, "theme").uppercase()) {
-            "DARK" -> "Tema gelap"
-            "SYSTEM" -> "Tema terang"
-            else -> "Tema terang"
-        }
-        val langText = if (Ui.optString(prefs, "language").lowercase().startsWith("en")) "English" else "Bahasa Indonesia"
         val prefCard = k.card(20f, k.WHITE, 12, 4, k.LINE)
         val rows = listOf(
             PrefRow(R.drawable.ic_bell, "Notifikasi", "Kelola pengingat langganan") { host.open(NotificationPrefsPage()) },
             PrefRow(R.drawable.ic_sparkle, "Preferensi AI", "Asisten dan saran keuangan") { host.open(PersonalizationPage()) },
-            PrefRow(R.drawable.ic_filter, "Tampilan", "$themeText · $langText") { host.open(PersonalizationPage()) },
             PrefRow(R.drawable.ic_lock, "Privasi", "Data dan izin aplikasi") { host.open(PrivacyPage()) },
             PrefRow(R.drawable.ic_nav_home, "Pengaturan aplikasi", "Preferensi umum dan tentang") { host.open(AppSettingsPage()) },
         )
@@ -127,10 +119,10 @@ class ProfileFragment : BasePageFragment() {
 
     private fun addRow(card: android.widget.LinearLayout, iconRes: Int, title: String, subtitle: String, iconBg: Int, chevron: Boolean, onClick: () -> Unit) {
         val row = k.row()
-        row.setPadding(k.dp(8), k.dp(6), k.dp(4), k.dp(6))
+        row.setPadding(k.dp(8), k.dp(8), k.dp(4), k.dp(8))
         row.isClickable = true
         row.setOnClickListener { onClick() }
-        row.addView(k.iconTile(iconRes, if (iconBg == 0) k.SOFT else iconBg, k.PRIMARY, 38, 12f, 19), k.lp(k.dp(38), k.dp(38), mr = 12))
+        row.addView(k.iconTile(iconRes, if (iconBg == 0) k.SOFT else iconBg, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
         val c = k.column()
         c.addView(k.text(title, 14.5f, k.INK, "bold", maxLines = 1))
         c.addView(k.text(subtitle, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
