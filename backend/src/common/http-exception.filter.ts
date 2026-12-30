@@ -9,15 +9,34 @@ import {
 import { Request, Response } from 'express';
 import { serializeJsonValue } from './bigint-serializer.interceptor';
 import { ApiError } from './errors';
+import type { LogsService } from '../modules/logs/logs.service';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
 
+  constructor(private readonly logs?: LogsService) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
+    const request = ctx.getRequest<Request & { user?: { id?: string } }>();
+    const errorStatus = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+    const errorPath = request.path ?? '';
+    const errorCategory = errorPath.startsWith('/v1/ingestions') ? 'INGESTION'
+      : errorPath.startsWith('/v1/integrations') ? 'INTEGRATION'
+      : errorPath.startsWith('/v1/auth') ? 'AUTH'
+      : errorPath.startsWith('/v1/admin') ? 'ADMIN'
+      : 'API';
+    void this.logs?.record({
+      level: 'ERROR',
+      category: errorCategory,
+      action: `${request.method} ${errorPath}`,
+      message: exception instanceof Error ? exception.message : 'Request failed',
+      userId: request.user?.id ?? null,
+      statusCode: errorStatus,
+      meta: { method: request.method, path: errorPath },
+    });
 
     if (exception instanceof ApiError) {
       response.status(exception.getStatus()).json({

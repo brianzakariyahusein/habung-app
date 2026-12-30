@@ -5,6 +5,7 @@ import { Prisma, ReminderType, User, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { OAuth2Client } from 'google-auth-library';
 import { createHash, randomBytes } from 'node:crypto';
+import { isAdminEmail } from '../../common/admin';
 import { ApiError, Errors } from '../../common/errors';
 import { addDuration, parseDurationToSeconds } from '../../common/utils/duration';
 import { isValidPhoneNumber, normalizeEmail, normalizePhoneNumber } from '../../common/utils/phone';
@@ -218,6 +219,7 @@ export class AuthService {
       phoneNumber: user.phoneNumber,
       googleEmailVerified: user.googleEmailVerified,
       status: user.status,
+      isAdmin: isAdminEmail(this.config, user.email),
       profile: user.profile
         ? {
             fullName: user.profile.fullName,

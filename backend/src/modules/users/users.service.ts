@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { isAdminEmail } from '../../common/admin';
 import { Prisma, ReminderType, UserStatus } from '@prisma/client';
 import { Errors } from '../../common/errors';
 import { normalizePhoneNumber, isValidPhoneNumber } from '../../common/utils/phone';
@@ -13,7 +15,10 @@ import {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -27,6 +32,7 @@ export class UsersService {
       phoneNumber: user.phoneNumber,
       googleEmailVerified: user.googleEmailVerified,
       status: user.status,
+      isAdmin: isAdminEmail(this.config, user.email),
       profile: user.profile
         ? {
             fullName: user.profile.fullName,

@@ -1,6 +1,12 @@
 import { resolveUploadMaxBytes } from './upload-limit';
 
 export default () => ({
+  admin: {
+    emails: (process.env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  },
   app: {
     nodeEnv: process.env.NODE_ENV ?? 'development',
     port: Number.parseInt(process.env.PORT ?? '3000', 10),

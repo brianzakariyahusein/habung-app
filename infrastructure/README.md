@@ -176,6 +176,7 @@ restrictions do not affect migrations. `seed` is idempotent and can be re-run.
    | `GOOGLE_SIGN_IN_CLIENT_ID` | optional; set to the same Google OAuth Web client ID to enable `POST /v1/auth/google` |
    | `GMAIL_REDIRECT_URI` | `https://<project>.vercel.app/v1/integrations/gmail/callback` |
    | `UPLOAD_MAX_BYTES` | optional, default `4194304` (4 MB) |
+   | `ADMIN_EMAILS` | optional, comma-separated account emails allowed to open `/v1/admin/logs` and the in-app log page |
 
    Generate strong values in PowerShell with
    `[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')` (run it separately for each

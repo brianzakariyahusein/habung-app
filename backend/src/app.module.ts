@@ -27,11 +27,13 @@ import { AttachmentsModule } from './modules/attachments/attachments.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { InternalModule } from './modules/internal/internal.module';
+import { LogsModule } from './modules/logs/logs.module';
 import { SyncModule } from './modules/sync/sync.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
+    LogsModule,
     CommonModule,
     PrismaModule,
     RedisModule,

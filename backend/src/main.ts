@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { BigIntSerializerInterceptor } from './common/bigint-serializer.interceptor';
 import { HttpExceptionFilter } from './common/http-exception.filter';
+import { LogsService } from './modules/logs/logs.service';
 import { validateRuntimeEnv } from './config/validate-env';
 
 async function bootstrap() {
@@ -24,7 +25,7 @@ async function bootstrap() {
       transformOptions: { enableImplicitConversion: false },
     }),
   );
-  app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalFilters(new HttpExceptionFilter(app.get(LogsService)));
   app.useGlobalInterceptors(new BigIntSerializerInterceptor());
   const port = config.get<number>('app.port') ?? 3000;
   // Vercel's NestJS zero-config runtime instruments app.listen() (no host arg needed).

@@ -38,7 +38,7 @@ export const CRITICAL_FIELDS: Array<keyof FieldConfidence> = [
   'account',
 ];
 
-export const PARSER_VERSION = '2026.12.1';
+export const PARSER_VERSION = '2026.12.2';
 
 export interface ExtractContext {
   occurredAt?: Date;
@@ -47,9 +47,9 @@ export interface ExtractContext {
 
 const WITHDRAWAL_RE = /\b(tarik\s*tunai|penarikan\s*(?:tunai)?|withdrawal)\b/i;
 const INCOME_RE =
-  /\b(masuk|diterima|terima|cashback|cash\s*back|refund|kredit|received|gaji|pendapatan)\b/i;
+  /\b(masuk|diterima|menerima|terima|bertambah|cashback|cash\s*back|refund|kredit|received|gaji|pendapatan|incoming|mendapat|mendapatkan)\b/i;
 const EXPENSE_RE =
-  /\b(dibayar|dibeli|pembayaran|payment|paid|berhasil|terdebite|debit|terkirim|sent|beli|top\s*?up|isi\s*saldo|pengeluaran|transfer\s+keluar)\b/i;
+  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|belanja|pembayaran|payment|paid|berhasil|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|top\s*?up|isi\s*saldo|pengeluaran|transfer\s+keluar|transfer\s+ke|qris)\b/i;
 
 const MONTHS: Record<string, number> = {
   jan: 1,
@@ -89,7 +89,7 @@ export function normalizeNumber(raw: string): number | null {
 }
 
 export function parseAmountFromText(text: string): { minor: number; confidence: number } | null {
-  const prefixed = text.match(/Rp\.?\s*([\d.,]+)/i);
+  const prefixed = text.match(/(?:Rp\.?|IDR)\s*([\d.,]+)/i);
   if (prefixed) {
     const value = normalizeNumber(prefixed[1]);
     if (value !== null && value > 0) return { minor: Math.round(value), confidence: 0.95 };
@@ -102,11 +102,23 @@ export function parseAmountFromText(text: string): { minor: number; confidence: 
   return null;
 }
 
+const STRONG_EXPENSE_RE =
+  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|pembayaran|payment|paid|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|top\s*?up|isi\s*saldo|transfer\s+keluar|transfer\s+ke|qris)\b/i;
+
 function parseDirection(text: string): { direction: Direction | null; confidence: number } {
   if (WITHDRAWAL_RE.test(text)) return { direction: 'TRANSFER', confidence: 0.9 };
   const income = INCOME_RE.test(text);
   const expense = EXPENSE_RE.test(text);
-  if (income && expense) return { direction: null, confidence: 0.5 };
+  if (income && expense) {
+    // "Kamu berhasil menerima Rp..." mixes the generic success word with an
+    // explicit income verb: trust the explicit verb unless the text really has
+    // both an incoming and an outgoing transaction (e.g. payment + cashback).
+    const strongExpense = STRONG_EXPENSE_RE.test(text);
+    const strongIncome = INCOME_RE.test(text.replace(/\bberhasil\b/gi, ''));
+    if (strongIncome && !strongExpense) return { direction: 'INCOME', confidence: 0.9 };
+    if (strongExpense && !strongIncome) return { direction: 'EXPENSE', confidence: 0.9 };
+    return { direction: null, confidence: 0.5 };
+  }
   if (income) return { direction: 'INCOME', confidence: 0.9 };
   if (expense) return { direction: 'EXPENSE', confidence: 0.9 };
   return { direction: null, confidence: 0.3 };
@@ -155,10 +167,17 @@ export function extractFinancialValue(text: string, ctx: ExtractContext = {}): E
     merchant: merchant.confidence,
   };
 
-  const aggregateConfidence = Object.entries(WEIGHTS).reduce(
+  // Merchant is optional: when it cannot be extracted, redistribute its weight
+  // over the critical fields instead of permanently pushing receipts without
+  // a merchant name (e.g. GoPay top-ups / generic payments) below the auto-post threshold.
+  const merchantUsable = confidence.merchant >= 0.5;
+  const activeWeights = Object.entries(WEIGHTS).filter(([field]) => field !== 'merchant' || merchantUsable);
+  const totalWeight = activeWeights.reduce((sum, [, weight]) => sum + weight, 0);
+  const weighted = activeWeights.reduce(
     (sum, [field, weight]) => sum + weight * confidence[field as keyof FieldConfidence],
     0,
   );
+  const aggregateConfidence = totalWeight > 0 ? weighted / totalWeight : 0;
 
   return {
     amountMinor: amount?.minor ?? null,

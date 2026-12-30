@@ -12,10 +12,14 @@ import {
 import { AuthenticatedUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { IntegrationsService } from './integrations.service';
+import { LogsService } from '../logs/logs.service';
 
 @Controller('integrations')
 export class IntegrationsController {
-  constructor(private readonly integrationsService: IntegrationsService) {}
+  constructor(
+    private readonly integrationsService: IntegrationsService,
+    private readonly logs: LogsService,
+  ) {}
 
   @Post('gmail/connect')
   @UseGuards(JwtAuthGuard)
@@ -24,8 +28,16 @@ export class IntegrationsController {
   }
 
   @Get('gmail/callback')
-  gmailCallback(@Query('code') code?: string, @Query('state') state?: string) {
-    return this.integrationsService.handleGmailCallback(code, state);
+  async gmailCallback(@Query('code') code?: string, @Query('state') state?: string) {
+    const result = await this.integrationsService.handleGmailCallback(code, state);
+    await this.logs.record({
+      level: 'SUCCESS',
+      category: 'INTEGRATION',
+      action: 'GMAIL_OAUTH_CALLBACK',
+      message: `Gmail terhubung: ${result.email}`,
+      meta: { provider: result.provider, status: result.status },
+    });
+    return result;
   }
 
   @Get()

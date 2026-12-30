@@ -111,6 +111,50 @@ describe('notification ingestion', () => {
     expect(result.reason).toBe('NO_FINANCIAL_CONTENT');
   });
 
+  it('captures real GoPay notification and email wording', () => {
+    const outgoing = ingestNotification({
+      packageName: 'com.gojek.gopay',
+      title: 'GoPay',
+      text: 'Kamu berhasil membayar Rp25.000 di WARUNG PADANG. Saldo GoPay Rp340.500',
+      postTime: POST_TIME,
+    });
+    expect(outgoing.status).toBe('POSTED');
+    expect(outgoing.extraction?.direction).toBe('EXPENSE');
+    expect(outgoing.extraction?.amountMinor).toBe(25000);
+    expect(outgoing.extraction?.merchant).toBe('WARUNG PADANG');
+
+    const incoming = ingestNotification({
+      packageName: 'com.gojek.gopay',
+      title: 'GoPay',
+      text: 'Kamu menerima Rp50.000 dari BUDI SANTOSO. Saldo GoPay Rp390.500',
+      postTime: POST_TIME,
+    });
+    expect(incoming.status).toBe('POSTED');
+    expect(incoming.extraction?.direction).toBe('INCOME');
+    expect(incoming.extraction?.amountMinor).toBe(50000);
+  });
+
+  it('captures GoPay email receipts from gopay.com and gojek.com', () => {
+    const gopay = ingestEmail({
+      sender: 'no-reply@gopay.com',
+      subject: 'Pembayaran GoPay berhasil',
+      body: 'Kamu telah melakukan pembayaran sebesar IDR 75.000 di TOKO MAJU pada 18/12/2026.',
+      receivedAt: POST_TIME,
+    });
+    expect(gopay.status).toBe('POSTED');
+    expect(gopay.extraction?.amountMinor).toBe(75000);
+    expect(gopay.extraction?.direction).toBe('EXPENSE');
+
+    const gojek = ingestEmail({
+      sender: 'noreply@gojek.com',
+      subject: 'Top up GoPay berhasil',
+      body: 'Top up GoPay sebesar Rp100.000 berhasil diproses.',
+      receivedAt: POST_TIME,
+    });
+    expect(gojek.status).toBe('POSTED');
+    expect(gojek.extraction?.amountMinor).toBe(100000);
+  });
+
   it('rejects notifications from unlisted packages', () => {
     const result = ingestNotification({
       packageName: 'com.whatsapp',

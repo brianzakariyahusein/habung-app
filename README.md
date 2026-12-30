@@ -56,6 +56,9 @@ Requirements: Android 8.0+ (minSdk 26), internet connection, and the Habung app.
 - **New data is not visible yet:** reopen the Aktivitas/Beranda tab (each page refetches its data when shown).
 - **Gmail capture fails on the server:** `redirect_uri_mismatch` means `GMAIL_REDIRECT_URI` must be exactly `https://habung-api.vercel.app/v1/integrations/gmail/callback`; `GOOGLE_OAUTH_NOT_CONFIGURED` means the Google environment variables are missing on the server. Only emails from supported bank/e-wallet domains in the last 30 days are scanned.
 - **Check the server:** open `https://habung-api.vercel.app/v1/health`; all `checks` should be `true`.
+- **GoPay / email capture:** GoPay notifications are parsed from `com.gojek.gopay` / `com.gojek.app`; GoPay and Gojek emails come from `gopay.com` / `gojek.com`. After connecting Gmail in **Profil → Pengaturan aplikasi → Email Gmail**, trigger sync there or rely on the backend cron. Server-side fixes need a Vercel redeploy (`cd backend && npx vercel --prod`), not only a new APK.
+- **Admin logs:** set `ADMIN_EMAILS` (comma-separated emails) on Vercel, run `npx prisma migrate deploy` from `backend/` so the `app_logs` table exists, then redeploy. Admin accounts see **Profil → Pengaturan aplikasi → Log aktivitas**.
+- **Offline / slow loading:** the app now caches successful GET responses per user for 24 hours and shows skeleton placeholders, so previously loaded pages render instantly and stay visible when offline.
 
 ## Build the APK yourself (developer)
 

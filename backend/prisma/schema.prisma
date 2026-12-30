@@ -1052,3 +1052,21 @@ model IdempotencyKey {
   @@index([expiresAt])
   @@map("idempotency_keys")
 }
+
+model AppLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  level      String
+  category   String
+  action     String
+  message    String
+  userId     String?  @map("user_id") @db.Uuid
+  statusCode Int?     @map("status_code")
+  durationMs Int?     @map("duration_ms")
+  meta       Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([level, createdAt])
+  @@index([category, createdAt])
+  @@map("app_logs")
+}
