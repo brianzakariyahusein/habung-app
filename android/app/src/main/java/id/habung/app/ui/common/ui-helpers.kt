@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
  * res/drawable; pages/components only call these helpers for async + formatting.
  */
 object Ui {
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun background(work: () -> Unit) {

@@ -1,6 +1,7 @@
 package id.habung.app.ui.pages.finance
 
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -17,7 +18,7 @@ import id.habung.app.ui.common.addView
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Kategori: default and custom categories from GET /categories. */
+/** Kategori: default and custom categories, separated by EXPENSE / INCOME type. */
 class CategoriesPage : BasePageFragment() {
     override fun chrome(): Chrome = Chrome.SUB_NAV
     override fun navTab(): String = "manage"
@@ -26,6 +27,7 @@ class CategoriesPage : BasePageFragment() {
     private var lastCategories: JSONArray? = null
     private var loadingNow = false
     private var expanded: String? = null
+    private var selectedType = "EXPENSE"
 
     override fun reload() {
         if (lastCategories == null) {
@@ -66,34 +68,57 @@ class CategoriesPage : BasePageFragment() {
         for (i in 0 until arr.length()) {
             val c = arr.optJSONObject(i) ?: continue
             if (c.optString("status", "ACTIVE").uppercase() == "ARCHIVED") continue
-            // This screen manages spending categories (same list as the budget picker).
-            if (Ui.optString(c, "type").uppercase() == "INCOME") continue
+            val categoryType = Ui.optString(c, "type").uppercase().ifBlank { "EXPENSE" }
+            if (categoryType != selectedType) continue
             if (c.optBoolean("isCustom", false)) custom.add(c) else defaults.add(c)
         }
 
         val (scroll, col) = bareScroll(150, 18)
         scroll.setPadding(0, k.dp(10), 0, k.dp(150))
         col.setPadding(k.dp(18), 0, k.dp(18), 0)
-        header(col, "KATEGORI", "Kategori", "Atur kategori bawaan dan buatanmu.")
+        header(col, "KATEGORI", "Kategori", "Atur kategori pemasukan dan pengeluaran secara terpisah.")
+        col.addView(k.spacer(14) as View)
+
+        // Segmented type switch: expense vs income lists never mix.
+        val seg = k.row(Gravity.CENTER_VERTICAL, k.SOFT, 4, 4, 12f)
+        listOf("EXPENSE" to "Pengeluaran", "INCOME" to "Pemasukan").forEach { (code, text) ->
+            val sel = code == selectedType
+            val tab = k.text(text, 12.5f, if (sel) k.WHITE else k.INK, if (sel) "bold" else "semi", Gravity.CENTER, maxLines = 1)
+            tab.gravity = Gravity.CENTER
+            tab.background = k.rect(if (sel) k.PRIMARY else Color.TRANSPARENT, 10f, ripple = true)
+            tab.setPadding(k.dp(8), k.dp(11), k.dp(8), k.dp(11))
+            tab.isClickable = true
+            tab.setOnClickListener {
+                if (selectedType != code) {
+                    selectedType = code
+                    expanded = null
+                    lastCategories?.let { render(it) }
+                }
+            }
+            seg.addView(tab, k.lp(0, k.dp(42), 1f))
+        }
+        col.addView(seg, k.lp(MATCH, WRAP))
         col.addView(k.spacer(16) as View)
 
-        fun section(title: String, items: List<JSONObject>, emptyText: String?) {
+        val isIncome = selectedType == "INCOME"
+
+        fun section(title: String, items: List<JSONObject>, emptyText: String) {
             col.addView(k.label(title, k.PRIMARY, 11f), k.lp(MATCH, WRAP, mb = 8))
             val card = k.card(20f, k.WHITE, 14, 8, k.LINE)
             if (items.isEmpty()) {
                 val c = k.column()
                 c.setPadding(k.dp(4), k.dp(10), k.dp(4), k.dp(10))
-                c.addView(k.text(emptyText ?: "Belum ada kategori", 12.5f, k.MUTED, lineMult = 1.35f))
+                c.addView(k.text(emptyText, 12.5f, k.MUTED, lineMult = 1.35f))
                 card.addView(c, MATCH, WRAP)
             } else {
                 items.forEachIndexed { idx, item ->
                     val name = Ui.optString(item, "name").ifBlank { "Kategori" }
                     val iconKey = Ui.optString(item, "icon")
                     val isCustom = item.optBoolean("isCustom", false)
-                    val color = k.color(Ui.optString(item, "color").takeIf { it.isNotBlank() } ?: "#005541")
+                    val color = k.color(Ui.optString(item, "color").takeIf { it.isNotBlank() } ?: if (isIncome) "#2F5FA8" else "#005541")
                     val row = k.row()
                     row.setPadding(0, k.dp(6), 0, k.dp(6))
-                    row.addView(k.iconTile(Icons.category(iconKey), k.SOFT, color, 40, 13f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
+                    row.addView(k.iconTile(Icons.category(iconKey), if (isIncome) k.BLUE_SOFT else k.SOFT, color, 40, 13f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
                     row.addView(k.text(name, 14f, k.INK, "bold", maxLines = 1), 0, WRAP, 1f)
                     if (isCustom) {
                         row.addView(k.icon(R.drawable.ic_chevron_down, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
@@ -119,7 +144,7 @@ class CategoriesPage : BasePageFragment() {
                                     name = name,
                                     icon = iconKey,
                                     color = Ui.optString(item, "color").takeIf { it.isNotBlank() } ?: "#005541",
-                                    type = Ui.optString(item, "type").ifBlank { "EXPENSE" },
+                                    type = selectedType,
                                 ),
                             )
                         }
@@ -158,10 +183,16 @@ class CategoriesPage : BasePageFragment() {
             col.addView(card, k.lp(MATCH, WRAP, mb = 16))
         }
 
-        section("BAWAAN", defaults, "Belum ada kategori bawaan.")
-        section("BUATANMU", custom, "Belum ada kategori buatanmu. Buat kategori pertamamu di bawah.")
+        section("BAWAAN", defaults, if (isIncome) "Belum ada kategori pemasukan bawaan." else "Belum ada kategori pengeluaran bawaan.")
+        section(
+            "BUATANMU",
+            custom,
+            if (isIncome) "Belum ada kategori pemasukan buatanmu. Buat kategori pertamamu di bawah."
+            else "Belum ada kategori pengeluaran buatanmu. Buat kategori pertamamu di bawah.",
+        )
 
-        val addBtn = k.btnPrimary("+ Buat kategori baru") { host.open(CategoryFormPage()) }
+        val addLabel = if (isIncome) "+ Buat kategori pemasukan" else "+ Buat kategori pengeluaran"
+        val addBtn = k.btnPrimary(addLabel) { host.open(CategoryFormPage.forType(selectedType)) }
         col.addView(addBtn, k.lp(MATCH, WRAP, mt = 2))
         attachRoot(scroll)
     }
@@ -185,12 +216,40 @@ class CategoryFormPage : BasePageFragment() {
         val initialName = arg("name")
         iconKey = arg("icon").takeIf { it.isNotBlank() } ?: if (editId == null) "coffee" else Icons.CATEGORY_KEYS.first()
         colorHex = arg("color").takeIf { it.isNotBlank() } ?: colorsList.first()
-        type = arg("type").takeIf { it.isNotBlank() } ?: "EXPENSE"
+        type = arg("type").takeIf { it.isNotBlank() }?.uppercase() ?: "EXPENSE"
 
         val (scroll, col) = bareScroll(150, 20)
         scroll.setPadding(0, k.dp(10), 0, k.dp(150))
         col.setPadding(k.dp(20), 0, k.dp(20), 0)
         header(col, "KATEGORI", if (editId == null) "Kategori baru" else "Edit kategori", null)
+
+        if (editId == null) {
+            col.addView(k.fieldLabel("Tipe kategori"), k.lp(MATCH, WRAP, mt = 18, mb = 6))
+            val seg = k.row(Gravity.CENTER_VERTICAL, k.SOFT, 4, 4, 12f)
+            listOf("EXPENSE" to "Pengeluaran", "INCOME" to "Pemasukan").forEach { (code, text) ->
+                val sel = code == type
+                val tab = k.text(text, 12.5f, if (sel) k.WHITE else k.INK, if (sel) "bold" else "semi", Gravity.CENTER, maxLines = 1)
+                tab.gravity = Gravity.CENTER
+                tab.background = k.rect(if (sel) k.PRIMARY else Color.TRANSPARENT, 10f, ripple = true)
+                tab.setPadding(k.dp(8), k.dp(11), k.dp(8), k.dp(11))
+                tab.isClickable = true
+                tab.setOnClickListener {
+                    if (type != code) {
+                        type = code
+                        arguments?.putString("type", code)
+                        reload()
+                    }
+                }
+                seg.addView(tab, k.lp(0, k.dp(42), 1f))
+            }
+            col.addView(seg, k.lp(MATCH, WRAP))
+            val hint = if (type == "INCOME") "Kategori ini hanya muncul untuk transaksi pemasukan." else "Kategori ini hanya muncul untuk transaksi pengeluaran."
+            col.addView(k.text(hint, 11.5f, k.MUTED, lineMult = 1.35f), k.lp(MATCH, WRAP, mt = 8))
+        } else {
+            col.addView(k.spacer(12) as View)
+            val badgeText = if (type == "INCOME") "Tipe: Pemasukan" else "Tipe: Pengeluaran"
+            col.addView(k.text(badgeText, 11.5f, k.PRIMARY, "semi"), k.lp(MATCH, WRAP))
+        }
 
         val nameField = k.field("Kopi & camilan", initialName)
         col.addView(k.fieldLabel("Nama kategori"), k.lp(MATCH, WRAP, mt = 18, mb = 6))
@@ -301,6 +360,12 @@ class CategoryFormPage : BasePageFragment() {
     }
 
     companion object {
+        fun forType(type: String) = CategoryFormPage().apply {
+            arguments = android.os.Bundle().apply {
+                putString("type", type)
+            }
+        }
+
         fun newInstance(id: String, name: String, icon: String, color: String, type: String) =
             CategoryFormPage().apply {
                 arguments = android.os.Bundle().apply {

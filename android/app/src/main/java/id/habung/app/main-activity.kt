@@ -24,12 +24,9 @@ import id.habung.app.capture.NotificationFlushScheduler
 import id.habung.app.capture.NotificationSourceAllowlist
 import id.habung.app.capture.NotificationSourceSyncScheduler
 import id.habung.app.data.ApiClient
+import id.habung.app.data.ResponseCache
 import id.habung.app.data.SessionStore
 import id.habung.app.databinding.ActivityMainBinding
-import id.habung.app.ui.actions.CaptureActions
-import id.habung.app.ui.actions.DebugActions
-import id.habung.app.ui.actions.ManageActions
-import id.habung.app.ui.actions.TransactionActions
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.ChromeAware
 import id.habung.app.ui.common.Kit
@@ -59,14 +56,7 @@ class MainActivity : AppCompatActivity() {
         private set
     lateinit var api: ApiClient
         private set
-    lateinit var transactionActions: TransactionActions
-        private set
-    lateinit var manageActions: ManageActions
-        private set
-    lateinit var captureActions: CaptureActions
-        private set
-    lateinit var debugActions: DebugActions
-        private set
+    val cache: ResponseCache by lazy { ResponseCache(applicationContext, session) }
     val kit: Kit by lazy { Kit(this) }
 
     private lateinit var binding: ActivityMainBinding
@@ -95,10 +85,6 @@ class MainActivity : AppCompatActivity() {
         val app = application as HabungApplication
         session = app.sessionStore
         api = app.apiClient
-        transactionActions = TransactionActions(this, api)
-        manageActions = ManageActions(this, api)
-        captureActions = CaptureActions(this, api)
-        debugActions = DebugActions(this, api)
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -569,33 +555,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Legacy JSON submit helper kept for the old test actions (ManageActions/TransactionActions/CaptureActions). */
-    fun submitRequest(
-        method: String,
-        path: String,
-        body: JSONObject,
-        title: String,
-        reloadTab: String? = null,
-    ) {
-        val idempotencyKey = if (method == "POST") ApiClient.newIdempotencyKey() else null
-        Ui.background {
-            val result = api.request(method, path, body, idempotencyKey = idempotencyKey)
-            Ui.post {
-                if (result.ok) {
-                    Ui.showPretty(this, "$title berhasil", result.pretty())
-                    notifyDataChanged()
-                    if (reloadTab != null && currentTab == reloadTab) showTab(reloadTab)
-                } else {
-                    Ui.showPretty(
-                        this,
-                        "$title gagal (${result.status})",
-                        result.errorSummary() + "\n\n" + result.pretty(),
-                    )
-                }
-            }
-        }
-    }
-
     // ---------------- export helper ----------------
     /**
      * Creates an ACTIVITY CSV export, waits briefly for the job, requests a
@@ -648,6 +607,7 @@ class MainActivity : AppCompatActivity() {
     // ---------------- logout ----------------
     private fun clearLocalSession() {
         session.clearAuth()
+        cache.clear()
         CaptureRuntime.clear()
         NotificationSourceAllowlist(this).clear()
         FileNotificationOutbox(this).clear()

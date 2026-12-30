@@ -134,10 +134,27 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
     protected fun arg(key: String): String = arguments?.getString(key).orEmpty()
 
     // ---------- async helpers ----------
-    protected fun apiGet(path: String, query: Map<String, String> = emptyMap(), onResult: (ApiResult) -> Unit) {
+    protected fun apiGet(
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        useCache: Boolean = true,
+        onResult: (ApiResult) -> Unit,
+    ) {
         val api = host.api
+        val cache = host.cache
+        var cached: ApiResult? = null
+        if (useCache) {
+            cached = cache.get(path, query)
+            if (cached != null) onResult(cached)
+        }
         Ui.background {
             val result = api.request("GET", path, query = query)
+            if (useCache && result.ok) cache.put(path, query, result)
+            // Keep showing cached data when the device is offline instead of replacing
+            // it with an error card.
+            if (cached != null && result.status == 0) return@background
+            // Skip re-rendering the same payload that was just served from cache.
+            if (cached != null && result.ok && result.body == cached.body) return@background
             // Drop results once the view is gone: the page refetches on return, and callbacks
             // build views via `k`/`host` which require an attached fragment.
             Ui.post { if (alive) onResult(result) }
@@ -191,11 +208,8 @@ abstract class BasePageFragment : Fragment(), ChromeAware {
         }
     }
 
-    /** Simple centered placeholder while data loads. */
-    protected fun loadingView(): View = k.text("Memuat…", 13f, k.MUTED, "regular", Gravity.CENTER).apply {
-        setPadding(0, k.dp(40), 0, k.dp(40))
-        layoutParams = LinearLayout.LayoutParams(MATCH, WRAP)
-    }
+    /** Skeleton placeholder matching the card-based page layout while data loads. */
+    protected fun loadingView(): View = k.skeletonPage()
 
     protected fun errorCard(message: String, retry: () -> Unit): LinearLayout {
         val card = k.card(18f, k.WHITE, 16, 16, k.LINE)

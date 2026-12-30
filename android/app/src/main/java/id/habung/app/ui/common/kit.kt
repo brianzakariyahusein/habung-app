@@ -1049,6 +1049,57 @@ class Kit(val ctx: Context) {
         if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
         return Sheet(dialog, content, scroll)
     }
+
+    // ---------- skeleton loaders ----------
+    fun skeletonBlock(widthDp: Int? = null, heightDp: Int = 12, radiusDp: Float = 8f, alpha: Float = 1f): View {
+        val v = View(ctx)
+        v.background = shape(0xFFE6EDE7.toInt(), radiusDp)
+        v.alpha = alpha
+        val w = if (widthDp == null) MATCH else dp(widthDp)
+        v.layoutParams = LinearLayout.LayoutParams(w, dp(heightDp))
+        v.startSkeletonPulse()
+        return v
+    }
+
+    private fun View.startSkeletonPulse() {
+        animate().alpha(0.45f).setDuration(750L).setStartDelay((Math.random() * 250).toLong())
+            .withEndAction {
+                animate().alpha(1f).setDuration(750L).withEndAction { startSkeletonPulse() }.start()
+            }.start()
+    }
+
+    fun skeletonCard(lines: Int = 2): LinearLayout {
+        val card = card(20f, WHITE, 14, 14, LINE)
+        val row = row()
+        row.addView(skeletonBlock(44, 44, 14f), lp(dp(44), dp(44), mr = 12))
+        val c = column()
+        c.addView(skeletonBlock(null, 13, 6f))
+        repeat(lines) { idx ->
+            c.addView(skeletonBlock(if (idx % 2 == 0) 110 else 70, 10, 5f), lp(WRAP, WRAP, mt = 8))
+        }
+        row.addView(c, lp(0, WRAP, 1f))
+        card.addView(row, MATCH, WRAP)
+        return card
+    }
+
+    /** Skeleton page with a title strip, a hero card and a few list rows. */
+    fun skeletonPage(): LinearLayout {
+        val col = column()
+        col.setPadding(dp(2), dp(8), dp(2), dp(8))
+        col.addView(skeletonBlock(150, 22, 9f))
+        col.addView(skeletonBlock(210, 12, 6f), lp(MATCH, WRAP, mt = 10))
+        val hero = card(22f, SOFT, 16, 16)
+        hero.addView(skeletonBlock(120, 12, 6f))
+        hero.addView(skeletonBlock(190, 30, 10f), lp(MATCH, WRAP, mt = 14))
+        hero.addView(skeletonBlock(null, 8, 4f), lp(MATCH, WRAP, mt = 16))
+        col.addView(hero, lp(MATCH, WRAP, mt = 18))
+        col.addView(skeletonBlock(110, 12, 6f), lp(WRAP, WRAP, mt = 20, mb = 8))
+        repeat(3) {
+            col.addView(skeletonCard(if (it == 0) 2 else 1), lp(MATCH, WRAP, mt = 10))
+        }
+        return col
+    }
+
 }
 
 /**
