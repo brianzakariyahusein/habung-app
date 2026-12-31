@@ -21,29 +21,37 @@ export class DashboardService {
     const prefs = await this.getPreferences(userId);
     const now = new Date();
     const monthWindow = localMonthWindowUtc(now, prefs.timezone);
-    const [accounts, latestTransactions, budgetStatus, savingsProgress, investmentValue, unread, categoryDistribution] =
-      await Promise.all([
-        this.prisma.account.findMany({
-          where: { userId, status: AccountStatus.ACTIVE },
-          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-        }),
-        this.prisma.transaction.findMany({
-          where: { userId, status: TransactionStatus.POSTED },
-          include: {
-            account: { select: { id: true, name: true, type: true, color: true, icon: true } },
-            category: { select: { id: true, name: true, icon: true, color: true } },
-          },
-          orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
-          take: 5,
-        }),
-        this.budgetsService.getStatus(userId, BudgetPeriod.MONTHLY),
-        this.savings.progressForUser(userId),
-        this.investments.totalMarketValueMinor(userId),
-        this.notifications.unreadCount(userId),
-        this.categoryDistribution(userId, monthWindow.start, monthWindow.end),
-      ]);
+    const [
+      accounts,
+      latestTransactions,
+      budgetStatus,
+      savingsProgress,
+      investmentValue,
+      unread,
+      categoryDistribution,
+      periodSummary,
+    ] = await Promise.all([
+      this.prisma.account.findMany({
+        where: { userId, status: AccountStatus.ACTIVE },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      }),
+      this.prisma.transaction.findMany({
+        where: { userId, status: TransactionStatus.POSTED },
+        include: {
+          account: { select: { id: true, name: true, type: true, color: true, icon: true } },
+          category: { select: { id: true, name: true, icon: true, color: true } },
+        },
+        orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
+        take: 5,
+      }),
+      this.budgetsService.getStatus(userId, BudgetPeriod.MONTHLY, prefs),
+      this.savings.progressForUser(userId, prefs.timezone),
+      this.investments.totalMarketValueMinor(userId),
+      this.notifications.unreadCount(userId),
+      this.categoryDistribution(userId, monthWindow.start, monthWindow.end),
+      this.periodTotals(userId, monthWindow.start, monthWindow.end),
+    ]);
 
-    const periodSummary = await this.periodTotals(userId, monthWindow.start, monthWindow.end);
     const totalBalanceMinor = accounts.reduce((sum, account) => sum + Number(account.currentBalanceMinor), 0);
     const savingsItems = savingsProgress.map((item) => ({
       id: item.id,

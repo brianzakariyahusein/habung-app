@@ -41,6 +41,11 @@ export class PaymentRoutinesController {
     return this.routinesService.acceptSuggestion(user.id, transactionId, dto);
   }
 
+  @Get('overview')
+  overview(@CurrentUser() user: AuthenticatedUser) {
+    return this.routinesService.overview(user.id);
+  }
+
   @Get('preferences')
   getPreferences(@CurrentUser() user: AuthenticatedUser) {
     return this.routinesService.getPreferences(user.id);

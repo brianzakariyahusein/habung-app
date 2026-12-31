@@ -28,12 +28,13 @@ export class SavingsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(userId: string, includeArchived = false) {
+    const timeZone = await this.timeZoneFor(userId);
     const goals = await this.prisma.savingsGoal.findMany({
       where: { userId, ...(includeArchived ? {} : { status: { not: SavingsGoalStatus.ARCHIVED } }) },
       include: { contributions: { orderBy: { contributedAt: 'desc' } } },
       orderBy: { createdAt: 'asc' },
     });
-    return Promise.all(goals.map((goal) => this.present(goal)));
+    return Promise.all(goals.map((goal) => this.present(goal, timeZone)));
   }
 
   async get(userId: string, id: string) {
@@ -147,13 +148,22 @@ export class SavingsService {
     };
   }
 
-  async progressForUser(userId: string) {
+  async progressForUser(userId: string, timeZoneOverride?: string) {
+    const timeZone = timeZoneOverride ?? (await this.timeZoneFor(userId));
     const goals = await this.prisma.savingsGoal.findMany({
       where: { userId, status: SavingsGoalStatus.ACTIVE },
       include: { contributions: true },
       orderBy: { createdAt: 'asc' },
     });
-    return Promise.all(goals.map((goal) => this.present(goal)));
+    return Promise.all(goals.map((goal) => this.present(goal, timeZone)));
+  }
+
+  private async timeZoneFor(userId: string) {
+    const prefs = await this.prisma.userPreference.findUnique({
+      where: { userId },
+      select: { timezone: true },
+    });
+    return prefs?.timezone ?? 'Asia/Jakarta';
   }
 
   private async findOwned(userId: string, id: string): Promise<GoalWithContributions> {
@@ -165,12 +175,8 @@ export class SavingsService {
     return goal;
   }
 
-  private async present(goal: GoalWithContributions) {
-    const prefs = await this.prisma.userPreference.findUnique({
-      where: { userId: goal.userId },
-      select: { timezone: true },
-    });
-    const timeZone = prefs?.timezone ?? 'Asia/Jakarta';
+  private async present(goal: GoalWithContributions, timeZoneOverride?: string) {
+    const timeZone = timeZoneOverride ?? (await this.timeZoneFor(goal.userId));
     const today = localDateOnly(new Date(), timeZone);
     const target = Number(goal.targetAmountMinor);
     const confirmed = goal.contributions.filter(

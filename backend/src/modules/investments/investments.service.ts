@@ -333,8 +333,39 @@ export class InvestmentsService {
   }
 
   async totalMarketValueMinor(userId: string): Promise<number> {
-    const portfolio = await this.getPortfolio(userId);
-    return portfolio.totalMarketValueMinor;
+    const totals = await this.prisma.investmentTransaction.groupBy({
+      by: ['instrumentId', 'side'],
+      where: { userId, status: InvestmentTransactionStatus.POSTED },
+      _sum: { quantity: true },
+    });
+    if (totals.length === 0) return 0;
+
+    const netQuantity = new Map<string, Prisma.Decimal>();
+    for (const row of totals) {
+      const current = netQuantity.get(row.instrumentId) ?? new Prisma.Decimal(0);
+      const quantity = row._sum.quantity ?? new Prisma.Decimal(0);
+      netQuantity.set(
+        row.instrumentId,
+        row.side === InvestmentSide.BUY ? current.plus(quantity) : current.minus(quantity),
+      );
+    }
+
+    const heldIds = [...netQuantity.entries()]
+      .filter(([, quantity]) => quantity.gt(0))
+      .map(([instrumentId]) => instrumentId);
+    if (heldIds.length === 0) return 0;
+
+    const instruments = await this.prisma.investmentInstrument.findMany({
+      where: { id: { in: heldIds } },
+      select: { id: true, quote: { select: { price: true } } },
+    });
+
+    return instruments.reduce((sum, instrument) => {
+      const quantity = netQuantity.get(instrument.id);
+      const price = instrument.quote?.price;
+      if (!quantity || !price) return sum;
+      return sum + Math.round(quantity.toNumber() * Number(price));
+    }, 0);
   }
 
   presentTransaction(

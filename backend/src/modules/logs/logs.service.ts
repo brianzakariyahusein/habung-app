@@ -24,6 +24,7 @@ export interface LogQuery {
 
 @Injectable()
 export class LogsService {
+  private static readonly RETENTION_DAYS = 30;
   private readonly logger = new Logger(LogsService.name);
 
   constructor(private readonly prisma: PrismaService) {}
@@ -51,6 +52,13 @@ export class LogsService {
   }
 
   async list(query: LogQuery) {
+    await this.prisma.appLog.deleteMany({
+      where: {
+        createdAt: {
+          lt: new Date(Date.now() - LogsService.RETENTION_DAYS * 86_400_000),
+        },
+      },
+    });
     const limit = Math.min(Math.max(query.limit ?? 100, 1), 300);
     const where: Prisma.AppLogWhereInput = {};
     if (query.level && query.level !== 'ALL') {

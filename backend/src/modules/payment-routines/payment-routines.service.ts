@@ -121,6 +121,23 @@ export class PaymentRoutinesService {
 
   async summary(userId: string) {
     const context = await this.getContext(userId);
+    return this.buildSummary(userId, context);
+  }
+
+  /** Combined payload for the routines tab so summary and preferences share one context lookup. */
+  async overview(userId: string) {
+    const context = await this.getContext(userId);
+    const summary = await this.buildSummary(userId, context);
+    return {
+      ...summary,
+      preferences: this.preferencesFromContext(context),
+    };
+  }
+
+  private async buildSummary(
+    userId: string,
+    context: { today: Date; paymentRoutinesEnabled: boolean; currency: string },
+  ) {
     const routines = await this.prisma.paymentRoutine.findMany({
       where: { userId, status: PaymentRoutineStatus.ACTIVE },
       include: { category: { select: { id: true, name: true, icon: true, color: true, type: true } } },
@@ -141,7 +158,14 @@ export class PaymentRoutinesService {
   }
 
   async getPreferences(userId: string) {
-    const context = await this.getContext(userId);
+    return this.preferencesFromContext(await this.getContext(userId));
+  }
+
+  private preferencesFromContext(context: {
+    paymentRoutinesEnabled: boolean;
+    reminder7dEnabled: boolean;
+    reminder1dEnabled: boolean;
+  }) {
     return {
       paymentRoutinesEnabled: context.paymentRoutinesEnabled,
       reminder7dEnabled: context.reminder7dEnabled,

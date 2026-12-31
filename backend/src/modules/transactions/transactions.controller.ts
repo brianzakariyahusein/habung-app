@@ -14,7 +14,9 @@ import {
 import { Request } from 'express';
 import { AuthenticatedUser, CurrentUser } from '../../common/decorators/current-user.decorator';
 import { IdempotencyService } from '../../common/idempotency.service';
+import { AccountsService } from '../accounts/accounts.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CategoriesService } from '../categories/categories.service';
 import {
   ConfirmTransactionDto,
   CreateTransactionDto,
@@ -29,6 +31,8 @@ export class TransactionsController {
   constructor(
     private readonly transactionsService: TransactionsService,
     private readonly idempotency: IdempotencyService,
+    private readonly accountsService: AccountsService,
+    private readonly categoriesService: CategoriesService,
   ) {}
 
   @Get()
@@ -57,6 +61,17 @@ export class TransactionsController {
       to,
       uncategorized,
     });
+  }
+
+  /** Combined payload for the "Perlu Ditinjau" screen: one request instead of three. */
+  @Get('review')
+  async review(@CurrentUser() user: AuthenticatedUser) {
+    const [transactions, accounts, categories] = await Promise.all([
+      this.transactionsService.list(user.id, { status: 'PENDING_REVIEW', limit: 100 }),
+      this.accountsService.list(user.id),
+      this.categoriesService.list(user.id),
+    ]);
+    return { transactions, accounts, categories };
   }
 
   @Post()

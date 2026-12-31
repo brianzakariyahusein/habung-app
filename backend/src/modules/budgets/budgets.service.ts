@@ -6,6 +6,7 @@ import {
   Prisma,
   TransactionStatus,
   TransactionType,
+  UserPreference,
 } from '@prisma/client';
 import { Errors } from '../../common/errors';
 import {
@@ -118,8 +119,12 @@ export class BudgetsService {
     return this.presentBudget(budget);
   }
 
-  async getStatus(userId: string, period: BudgetPeriod = BudgetPeriod.MONTHLY) {
-    const prefs = await this.prisma.userPreference.findUnique({ where: { userId } });
+  async getStatus(
+    userId: string,
+    period: BudgetPeriod = BudgetPeriod.MONTHLY,
+    prefOverride?: Pick<UserPreference, 'timezone' | 'weekStart' | 'budgetMonthStartDay'> | null,
+  ) {
+    const prefs = prefOverride ?? (await this.prisma.userPreference.findUnique({ where: { userId } }));
     const timeZone = prefs?.timezone ?? 'Asia/Jakarta';
     const weekStart = prefs?.weekStart ?? 'MONDAY';
     const budgetMonthStartDay = prefs?.budgetMonthStartDay ?? 1;
@@ -132,42 +137,80 @@ export class BudgetsService {
       orderBy: [{ createdAt: 'asc' }],
     });
 
+    const active = budgets
+      .map((budget) => {
+        const startDate = parseDateOnly(budget.startDate);
+        const endDate = budget.endDate ? parseDateOnly(budget.endDate) : null;
+        if (startDate > today) return null;
+        if (endDate && endDate < today) return null;
+
+        const window = budgetWindowWithPreference({
+          periodType: budget.periodType,
+          startDate,
+          endDate,
+          now,
+          timeZone,
+          weekStart,
+          budgetMonthStartDay,
+        });
+
+        return {
+          budget,
+          startDate,
+          endDate,
+          window,
+          key: `${window.start.toISOString()}|${window.end.toISOString()}`,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
+
+    const groups = new Map<string, { start: Date; end: Date; categoryIds: string[] }>();
+    for (const row of active) {
+      const group = groups.get(row.key) ?? {
+        start: row.window.start,
+        end: row.window.end,
+        categoryIds: [],
+      };
+      group.categoryIds.push(row.budget.categoryId);
+      groups.set(row.key, group);
+    }
+
+    const usedByWindow = new Map<string, Map<string, number>>();
+    for (const [key, group] of groups) {
+      const rows = await this.prisma.transaction.groupBy({
+        by: ['categoryId'],
+        where: {
+          userId,
+          categoryId: { in: group.categoryIds },
+          type: TransactionType.EXPENSE,
+          status: TransactionStatus.POSTED,
+          occurredAt: { gte: group.start, lt: group.end },
+        },
+        _sum: { amountMinor: true },
+      });
+
+      const used = new Map<string, number>();
+      for (const row of rows) {
+        if (row.categoryId) used.set(row.categoryId, Number(row._sum.amountMinor ?? 0n));
+      }
+      usedByWindow.set(key, used);
+    }
+
     const items = [];
     let totalLimitMinor = 0;
     let totalUsedMinor = 0;
 
-    for (const budget of budgets) {
-      const startDate = parseDateOnly(budget.startDate);
-      const endDate = budget.endDate ? parseDateOnly(budget.endDate) : null;
-      if (startDate > today) continue;
-      if (endDate && endDate < today) continue;
-
-      const window = budgetWindowWithPreference({
-        periodType: budget.periodType,
-        startDate,
-        endDate,
-        now,
-        timeZone,
-        weekStart,
-        budgetMonthStartDay,
-      });
-      const aggregate = await this.prisma.transaction.aggregate({
-        where: {
-          userId,
-          categoryId: budget.categoryId,
-          type: TransactionType.EXPENSE,
-          status: TransactionStatus.POSTED,
-          occurredAt: { gte: window.start, lt: window.end },
-        },
-        _sum: { amountMinor: true },
-      });
+    for (const row of active) {
+      const { budget, startDate, endDate, window, key } = row;
       const limit = Number(budget.amountMinor);
-      const used = Number(aggregate._sum.amountMinor ?? 0n);
+      const used = usedByWindow.get(key)?.get(budget.categoryId) ?? 0;
       const remaining = limit - used;
       const utilization = limit > 0 ? used / limit : 0;
       const status = utilization >= 1 ? 'EXCEEDED' : utilization >= 0.8 ? 'APPROACHING' : 'NORMAL';
+
       totalLimitMinor += limit;
       totalUsedMinor += used;
+
       items.push({
         budgetId: budget.id,
         category: budget.category,

@@ -3,6 +3,7 @@ import { Observable, tap } from 'rxjs';
 import { LogsService } from './logs.service';
 
 const SKIP_PREFIXES = ['/v1/health', '/v1/admin/logs'];
+const SLOW_GET_MS = 1000;
 
 function categoryFor(path: string): string {
   if (path.startsWith('/v1/ingestions')) return 'INGESTION';
@@ -37,6 +38,9 @@ export class ApiLoggingInterceptor implements NestInterceptor {
           const response = http.getResponse<{ statusCode?: number }>();
           const statusCode = response.statusCode ?? 200;
           const durationMs = Date.now() - startedAt;
+          const method = request.method ?? 'GET';
+          const isRead = method === 'GET' || method === 'HEAD';
+          if (isRead && statusCode < 400 && durationMs < SLOW_GET_MS) return;
           const level = statusCode >= 400 ? 'WARNING' : 'SUCCESS';
           void this.logs.record({
             level,

@@ -14,6 +14,11 @@ interface AccessPayload {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly userCache = new Map<
+    string,
+    { user: { id: string; email: string }; expiresAt: number }
+  >();
+
   constructor(
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
@@ -30,11 +35,20 @@ export class JwtAuthGuard implements CanActivate {
         secret: this.config.get<string>('jwt.accessSecret'),
       });
       if (payload.typ !== 'access' || !payload.sub) throw new Error('invalid token type');
-      const user = await this.prisma.user.findFirst({
-        where: { id: payload.sub, status: UserStatus.ACTIVE },
-        select: { id: true, email: true },
-      });
-      if (!user) throw new Error('user not active');
+      const cached = this.userCache.get(payload.sub);
+      let user = cached && cached.expiresAt > Date.now() ? cached.user : null;
+
+      if (!user) {
+        user = await this.prisma.user.findFirst({
+          where: { id: payload.sub, status: UserStatus.ACTIVE },
+          select: { id: true, email: true },
+        });
+        if (!user) throw new Error('user not active');
+
+        if (this.userCache.size >= 500) this.userCache.clear();
+        this.userCache.set(payload.sub, { user, expiresAt: Date.now() + 30_000 });
+      }
+
       request.user = user;
       return true;
     } catch {
