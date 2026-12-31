@@ -568,7 +568,27 @@ class AccountDetailPage : BasePageFragment() {
         val (scroll, col) = bareScroll(40, 20)
         scroll.setPadding(0, k.dp(10), 0, k.dp(40))
         col.setPadding(k.dp(20), 0, k.dp(20), 0)
-        header(col, "DOMPET SAYA", "Detail akun", "Informasi rekening dan transaksi historis.")
+
+        // Header row: back + label + 3-dot overflow menu (Hapus akun) on the top right.
+        val topRow = k.row()
+        topRow.addView(
+            k.circleButton(R.drawable.ic_arrow_left, 40, k.WHITE, k.INK, k.LINE) { host.onBackPressedDispatcher.onBackPressed() },
+            k.lp(k.dp(40), k.dp(40)),
+        )
+        topRow.addView(k.label("DOMPET SAYA", k.PRIMARY, 11f), k.lp(WRAP, WRAP, 1f, Gravity.CENTER_VERTICAL, ml = 12))
+        val moreBtn = FrameLayout(k.ctx)
+        moreBtn.background = k.circleBg(k.WHITE, 40, k.LINE, 1.2f, rippleColor = 0x1F005541)
+        moreBtn.addView(k.icon(R.drawable.ic_more_vert, 20, k.INK), FrameLayout.LayoutParams(k.dp(20), k.dp(20), Gravity.CENTER))
+        moreBtn.isClickable = true
+        moreBtn.contentDescription = "Opsi lainnya"
+        moreBtn.setOnClickListener { showAccountMenu(a) }
+        topRow.addView(moreBtn, k.lp(k.dp(40), k.dp(40)))
+        col.addView(topRow, MATCH, WRAP)
+        col.addView(k.text("Detail akun", 28f, k.INK, "bold", lineMult = 1.1f), k.lp(MATCH, WRAP, mt = 14))
+        col.addView(
+            k.text("Informasi rekening dan transaksi historis.", 13f, k.MUTED, "regular", lineMult = 1.35f),
+            k.lp(MATCH, WRAP, mt = 6),
+        )
         col.addView(k.spacer(16) as View)
 
         val code = Ui.optString(a, "institutionCode").ifBlank { Ui.optString(a, "institutionName") }
@@ -628,7 +648,111 @@ class AccountDetailPage : BasePageFragment() {
         imp.setOnClickListener { host.open(ImportPage.newInstance(accountId, Ui.optString(a, "name"))) }
         col.addView(imp, k.lp(MATCH, WRAP, mt = 14))
 
+        // Jump to Aktivitas pre-filtered to this account only.
+        val act = k.row()
+        act.background = k.rect(k.SOFT, 18f, ripple = true)
+        act.setPadding(k.dp(14), k.dp(14), k.dp(14), k.dp(14))
+        act.isClickable = true
+        act.addView(k.iconTile(R.drawable.ic_nav_activity, k.WHITE, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
+        val actCol = k.column()
+        actCol.addView(k.text("Lihat aktivitas akun", 14f, k.INK, "bold"))
+        actCol.addView(k.text("Riwayat transaksi khusus akun ini", 11.5f, k.MUTED), k.lp(MATCH, WRAP, mt = 2))
+        act.addView(actCol, k.lp(0, WRAP, 1f))
+        act.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
+        act.setOnClickListener {
+            host.openActivityForAccount(accountId, Ui.optString(a, "name").ifBlank { brand })
+        }
+        col.addView(act, k.lp(MATCH, WRAP, mt = 12))
+
         attachRoot(scroll)
+    }
+
+    /** Themed bottom-sheet menu opened from the top-right 3-dot button. */
+    private fun showAccountMenu(a: JSONObject) {
+        val sheet = k.bottomSheet()
+        val content = sheet.content
+        content.setPadding(k.dp(20), 0, k.dp(20), k.dp(24))
+        content.addView(k.text("Opsi akun", 21f, k.INK, "bold"), k.lp(MATCH, WRAP))
+        val accName = Ui.optString(a, "name").ifBlank { "Akun" }
+        val typeLabel = Icons.accountTypeLabel(Ui.optString(a, "type"))
+        content.addView(
+            k.text("$accName · $typeLabel", 12.5f, k.MUTED, maxLines = 1),
+            k.lp(MATCH, WRAP, mt = 4, mb = 14),
+        )
+
+        val menuCard = k.card(20f, k.WHITE, 0, 4, k.LINE)
+        val dangerRow = k.row()
+        dangerRow.setPadding(k.dp(14), k.dp(12), k.dp(10), k.dp(12))
+        dangerRow.isClickable = true
+        dangerRow.addView(
+            k.iconTile(R.drawable.ic_trash, k.TILE_RED, k.DANGER, 40, 12f, 20),
+            k.lp(k.dp(40), k.dp(40), mr = 12),
+        )
+        val dangerCol = k.column()
+        dangerCol.addView(k.text("Hapus akun", 14.5f, k.DANGER, "bold", maxLines = 1))
+        dangerCol.addView(
+            k.text("Keluarkan akun ini dari Dompet saya", 11.5f, k.MUTED, maxLines = 1),
+            k.lp(MATCH, WRAP, mt = 2),
+        )
+        dangerRow.addView(dangerCol, k.lp(0, WRAP, 1f))
+        dangerRow.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
+        dangerRow.setOnClickListener {
+            sheet.dismiss()
+            confirmDeleteAccount(a)
+        }
+        menuCard.addView(dangerRow, MATCH, WRAP)
+        content.addView(menuCard, k.lp(MATCH, WRAP))
+
+        content.addView(
+            k.btnOutline("Batal", 46, k.INK) { sheet.dismiss() },
+            k.lp(MATCH, WRAP, mt = 12),
+        )
+        sheet.show()
+    }
+
+    /** Delete confirmation styled like the budget warning overlay (amber icon, centered copy, stacked buttons). */
+    private fun confirmDeleteAccount(a: JSONObject) {
+        val name = Ui.optString(a, "name").ifBlank { "ini" }
+        val sheet = k.bottomSheet(k.WHITE)
+        val content = sheet.content
+        content.setPadding(k.dp(22), 0, k.dp(22), k.dp(26))
+
+        val iconWrap = FrameLayout(k.ctx)
+        val circle = View(k.ctx)
+        circle.background = k.circleBg(k.WARN_SOFT, 76, rippleColor = null)
+        iconWrap.addView(circle, FrameLayout.LayoutParams(k.dp(76), k.dp(76), Gravity.CENTER))
+        iconWrap.addView(k.icon(R.drawable.ic_alert, 32, k.WARN_DARK), FrameLayout.LayoutParams(k.dp(32), k.dp(32), Gravity.CENTER))
+        content.addView(iconWrap, k.lp(MATCH, k.dp(76), mt = 8))
+        content.addView(k.text("Hapus akun ini?", 22f, k.INK, "bold", Gravity.CENTER), k.lp(MATCH, WRAP, mt = 16))
+        content.addView(
+            k.text(
+                "\"$name\" akan dihapus dari Dompet saya. Transaksi historis yang sudah tercatat tetap tersimpan dan tidak ikut terhapus.",
+                13.5f, k.MUTED, gravity = Gravity.CENTER, lineMult = 1.4f,
+            ),
+            k.lp(MATCH, WRAP, mt = 8),
+        )
+        val primary = k.btnPrimary("Ya, hapus akun")
+        content.addView(primary, k.lp(MATCH, WRAP, mt = 22))
+        val secondary = k.btnOutline("Batal", 50, k.INK) { sheet.dismiss() }
+        content.addView(secondary, k.lp(MATCH, WRAP, mt = 10))
+
+        primary.setOnClickListener {
+            sheet.dismiss()
+            Ui.background {
+                val res = host.api.request("DELETE", "/accounts/$accountId")
+                Ui.post {
+                    if (!alive) return@post
+                    if (res.ok) {
+                        k.toast("Akun berhasil dihapus.")
+                        host.notifyDataChanged()
+                        host.onBackPressedDispatcher.onBackPressed()
+                    } else {
+                        k.toast("Gagal menghapus: " + res.errorSummary().lineSequence().first())
+                    }
+                }
+            }
+        }
+        sheet.show()
     }
 
     private fun showEditSheet(a: JSONObject) {

@@ -60,6 +60,11 @@ class ActivityFragment : BasePageFragment() {
         if (!initialApplied) {
             initialApplied = true
             mode = host.activityInitialTab
+            // Coming from "Detail akun" -> Aktivitas: start with the account filter applied.
+            host.consumePendingActivityAccount()?.let { (id, name) ->
+                mode = "transactions"
+                filter = ActivityFilter(accountId = id, accountName = name)
+            }
         }
         when (mode) {
             "routines" -> loadRoutines()
