@@ -3,12 +3,9 @@ package id.habung.app.ui.common
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.view.LayoutInflater
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import id.habung.app.data.ApiClient
 import id.habung.app.data.ApiResult
-import id.habung.app.databinding.DialogMessageBinding
 import id.habung.app.ui.components.FormDialog
 import id.habung.app.ui.components.FormField
 import org.json.JSONArray
@@ -67,13 +64,7 @@ object Ui {
     }
 
     fun showPretty(context: Context, title: String, text: String) {
-        val binding = DialogMessageBinding.inflate(LayoutInflater.from(context))
-        binding.dialogMessage.text = text
-        AlertDialog.Builder(context)
-            .setTitle(title)
-            .setView(binding.root)
-            .setPositiveButton("Tutup", null)
-            .show()
+        Kit(context).alert(title, text)
     }
 
     fun loadInto(

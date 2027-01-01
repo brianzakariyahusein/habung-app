@@ -11,6 +11,9 @@ import { INSTITUTION_CATALOG } from '../../common/catalog';
 import { ApiError, Errors } from '../../common/errors';
 import {
   TRANSACTION_PUBLIC_INCLUDE,
+  TransferRowLike,
+  TransferSummary,
+  buildTransferSummaryMap,
   presentTransactionRow,
 } from '../../common/utils/transaction-presenter';
 import { LedgerService } from '../ledger/ledger.service';
@@ -55,6 +58,7 @@ export class AccountsService {
       ...new Set(pageRows.map((row) => row.transferGroupId).filter((v): v is string => Boolean(v))),
     ];
     const counterpartByTx = new Map<string, { id: string; name: string; type: string | null }>();
+    let summaryByTx = new Map<string, TransferSummary>();
     if (groupIds.length > 0) {
       const siblings = await this.prisma.transaction.findMany({
         where: { userId, transferGroupId: { in: groupIds }, status: { not: TransactionStatus.VOIDED } },
@@ -74,12 +78,20 @@ export class AccountsService {
           });
         }
       }
+      summaryByTx = buildTransferSummaryMap([
+        ...pageRows,
+        ...siblings,
+      ] as unknown as TransferRowLike[]);
     }
     return {
       account: this.present(account, false),
       transactions: {
         data: pageRows.map((row) =>
-          presentTransactionRow(row, row.transferGroupId ? counterpartByTx.get(row.id) ?? null : null),
+          presentTransactionRow(
+            row,
+            row.transferGroupId ? counterpartByTx.get(row.id) ?? null : null,
+            summaryByTx.get(row.id) ?? null,
+          ),
         ),
         page: { nextCursor: hasMore ? pageRows[pageRows.length - 1].id : null },
       },

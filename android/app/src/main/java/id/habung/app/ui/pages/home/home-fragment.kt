@@ -19,6 +19,7 @@ import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.PendingReviewUi
 import id.habung.app.ui.common.ReviewBundle
 import id.habung.app.ui.common.RingDecorView
+import id.habung.app.ui.common.TransferHistoryUi
 import id.habung.app.ui.common.TxFormat
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
@@ -322,11 +323,21 @@ class HomeFragment : BasePageFragment() {
             empty.addView(k.text("Transaksi yang kamu catat akan tampil di sini.", 12f, k.MUTED), k.lp(MATCH, WRAP, mt = 4))
             txCard.addView(empty, MATCH, WRAP)
         } else {
-            val countT = minOf(latest.length(), 5)
-            for (i in 0 until countT) {
+            val shown = ArrayList<JSONObject>()
+            val seenGroups = HashSet<String>()
+            for (i in 0 until latest.length()) {
                 val tx = latest.optJSONObject(i) ?: continue
-                txCard.addView(txRow(tx, hide), k.lp(MATCH, WRAP))
-                if (i != countT - 1) {
+                if (TransferHistoryUi.isDuplicate(tx, seenGroups)) continue
+                shown.add(tx)
+                if (shown.size >= 5) break
+            }
+            shown.forEachIndexed { idx, tx ->
+                if (TransferHistoryUi.isTransfer(tx)) {
+                    txCard.addView(TransferHistoryUi.row(host, tx, hide), MATCH, WRAP)
+                } else {
+                    txCard.addView(txRow(tx, hide), MATCH, WRAP)
+                }
+                if (idx != shown.lastIndex) {
                     val d = View(k.ctx)
                     d.setBackgroundColor(k.LINE)
                     txCard.addView(d, k.lp(MATCH, 1, ml = 16, mr = 16))

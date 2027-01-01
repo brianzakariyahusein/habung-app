@@ -47,7 +47,11 @@ export class LedgerService {
   ): Promise<bigint> {
     const rows = await tx.$queryRaw<Array<{ delta: bigint | string | null }>>`
       SELECT COALESCE(SUM(
-        CASE WHEN "type" IN ('INCOME', 'TRANSFER_IN') THEN "amount_minor" ELSE -"amount_minor" END
+        CASE
+          WHEN "type" IN ('INCOME', 'TRANSFER_IN') THEN "amount_minor"
+          WHEN "type" = 'TRANSFER_OUT' THEN -("amount_minor" + "admin_fee_minor")
+          ELSE -"amount_minor"
+        END
       ), 0)::bigint AS delta
       FROM "transactions"
       WHERE "user_id" = ${userId}::uuid

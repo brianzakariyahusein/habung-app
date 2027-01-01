@@ -3,8 +3,6 @@ package id.habung.app.ui.common
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.app.AlertDialog
-import android.app.DatePickerDialog
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -44,6 +42,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import id.habung.app.R
 import java.time.Instant
 import java.time.LocalDate
@@ -649,18 +650,52 @@ class Kit(val ctx: Context) {
                 toast("Belum ada pilihan tersedia")
                 return
             }
-            val labels = options.map { it.second }.toTypedArray()
-            val checked = options.indexOfFirst { it.first == selectedKey }
-            AlertDialog.Builder(ctx)
-                .setTitle(title.ifBlank { placeholder })
-                .setSingleChoiceItems(labels, checked) { dialog, which ->
-                    val pick = options[which]
-                    select(pick.first, pick.second)
-                    onPick?.invoke(pick.first, pick.second)
-                    dialog.dismiss()
+            val sheet = bottomSheet(WHITE)
+            val content = sheet.content
+            content.setPadding(dp(20), 0, dp(20), dp(24))
+            content.addView(text(title.ifBlank { placeholder }, 20f, INK, "bold"), LinearLayout.LayoutParams(MATCH, WRAP))
+            content.addView(
+                text("Pilih salah satu opsi.", 12.5f, MUTED),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3); bottomMargin = dp(12) },
+            )
+            val listCol = column()
+            val listScroll = ScrollView(ctx)
+            listScroll.isVerticalScrollBarEnabled = false
+            listScroll.overScrollMode = View.OVER_SCROLL_NEVER
+            listScroll.addView(listCol, ViewGroup.LayoutParams(MATCH, WRAP))
+            val rows = minOf(options.size, 5)
+            content.addView(
+                listScroll,
+                LinearLayout.LayoutParams(MATCH, dp(54 * rows.coerceAtLeast(1) + 4)),
+            )
+            options.forEachIndexed { idx, option ->
+                val selected = option.first == selectedKey
+                val r = row(Gravity.CENTER_VERTICAL)
+                r.minimumHeight = dp(50)
+                r.setPadding(dp(14), dp(8), dp(12), dp(8))
+                r.background = rect(if (selected) SOFT else WHITE, 13f, if (selected) SOFT_STRONG else null, 1f, ripple = true)
+                r.addView(
+                    text(option.second, 14f, if (selected) PRIMARY else INK, if (selected) "bold" else "semi", maxLines = 1),
+                    lp(0, WRAP, 1f),
+                )
+                if (selected) {
+                    r.addView(icon(R.drawable.ic_check, 18, PRIMARY), lp(dp(18), dp(18), ml = 8))
                 }
-                .setNegativeButton("Batal", null)
-                .show()
+                r.isClickable = true
+                r.setOnClickListener {
+                    select(option.first, option.second)
+                    onPick?.invoke(option.first, option.second)
+                    sheet.dismiss()
+                }
+                listCol.addView(r, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+                    bottomMargin = if (idx == options.lastIndex) 0 else dp(4)
+                })
+            }
+            content.addView(
+                btnOutline("Batal", 48, INK) { sheet.dismiss() },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) },
+            )
+            sheet.show()
         }
     }
 
@@ -931,20 +966,80 @@ class Kit(val ctx: Context) {
             root.isClickable = true
             valueView.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
             root.addView(valueView)
-            root.addView(icon(R.drawable.ic_chevron_down, 18, PRIMARY), LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+            root.addView(icon(R.drawable.ic_calendar, 18, PRIMARY), LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
             render()
-            root.setOnClickListener {
-                DatePickerDialog(ctx, { _, y, m, d ->
-                    date = LocalDate.of(y, m + 1, d)
-                    render()
-                    onChange?.invoke(date)
-                }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-            }
+            root.setOnClickListener { showDatePicker(date) { picked -> date = picked; render(); onChange?.invoke(picked) } }
         }
 
         private fun render() {
             valueView.text = Ui.formatDate(date, "dd MMMM yyyy")
         }
+    }
+
+    /** Themed date picker bottom sheet (hari / bulan / tahun) matching the time picker. */
+    fun showDatePicker(initial: LocalDate = LocalDate.now(), onPicked: (LocalDate) -> Unit) {
+        val sheet = bottomSheet()
+        val content = sheet.content
+        content.setPadding(dp(20), 0, dp(20), dp(24))
+        content.addView(text("Pilih tanggal", 20f, INK, "bold"), LinearLayout.LayoutParams(MATCH, WRAP))
+        content.addView(
+            text("Atur hari, bulan, dan tahun transaksi.", 12.5f, MUTED),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3); bottomMargin = dp(14) },
+        )
+        val row = row(Gravity.TOP)
+        val inputs = ArrayList<EditText>()
+        listOf(
+            Triple("Hari", "%02d".format(initial.dayOfMonth), 2),
+            Triple("Bulan", "%02d".format(initial.monthValue), 2),
+            Triple("Tahun", "%04d".format(initial.year), 4),
+        ).forEachIndexed { idx, (label, value, maxLen) ->
+            val col = column()
+            col.addView(text(label, 12f, INK, "semi"), LinearLayout.LayoutParams(MATCH, WRAP))
+            val e = plainEdit("00", value, numeric = true, minHeightDp = 50)
+            e.filters = arrayOf(InputFilter.LengthFilter(maxLen))
+            e.gravity = Gravity.CENTER
+            e.setPadding(dp(4), 0, dp(4), 0)
+            col.addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            inputs.add(e)
+            row.addView(col, lp(0, WRAP, if (idx == 2) 1.35f else 1f, ml = if (idx == 0) 0 else 8))
+        }
+        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        val quickRow = row(Gravity.CENTER_VERTICAL)
+        fun setDate(d: LocalDate) {
+            inputs[0].setText("%02d".format(d.dayOfMonth))
+            inputs[1].setText("%02d".format(d.monthValue))
+            inputs[2].setText("%04d".format(d.year))
+        }
+        listOf("Hari ini" to LocalDate.now(), "Besok" to LocalDate.now().plusDays(1)).forEach { (label, value) ->
+            val chip = chip(label, false) { setDate(value) }
+            quickRow.addView(chip, lp(WRAP, WRAP, mr = 8))
+        }
+        content.addView(quickRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        val hint = text("", 12f, RED, lineMult = 1.3f)
+        content.addView(hint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        val save = btnPrimary("Simpan tanggal")
+        content.addView(save, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        save.setOnClickListener {
+            val day = inputs[0].text.toString().trim().toIntOrNull()
+            val month = inputs[1].text.toString().trim().toIntOrNull()
+            val year = inputs[2].text.toString().trim().toIntOrNull()
+            if (day == null || month == null || year == null || year !in 1900..2100 || month !in 1..12) {
+                hint.text = "Isi hari, bulan (01–12), dan tahun (1900–2100) dengan benar."
+                return@setOnClickListener
+            }
+            val picked = try {
+                LocalDate.of(year, month, day)
+            } catch (_: Exception) {
+                null
+            }
+            if (picked == null) {
+                hint.text = "Tanggal tersebut tidak ada di kalender."
+                return@setOnClickListener
+            }
+            onPicked(picked)
+            sheet.dismiss()
+        }
+        sheet.show()
     }
 
     fun dateField(initial: LocalDate = LocalDate.now(), onChange: ((LocalDate) -> Unit)? = null): DateField =
@@ -1069,21 +1164,63 @@ class Kit(val ctx: Context) {
     }
 
     // ---------- dialogs ----------
+    /** Themed information sheet matching ConfirmSheet's visual language. */
     fun alert(title: String, message: String, positive: String = "Tutup", onPositive: (() -> Unit)? = null) {
-        AlertDialog.Builder(ctx)
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton(positive) { _, _ -> onPositive?.invoke() }
-            .show()
+        val sheet = bottomSheet(WHITE)
+        val content = sheet.content
+        content.setPadding(dp(22), 0, dp(22), dp(26))
+        val iconWrap = FrameLayout(ctx)
+        val circle = View(ctx)
+        circle.background = circleBg(SOFT, 68, rippleColor = null)
+        iconWrap.addView(circle, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.CENTER))
+        iconWrap.addView(icon(R.drawable.ic_info, 28, PRIMARY), FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+        content.addView(iconWrap, lp(MATCH, dp(68), mt = 8))
+        content.addView(text(title, 21f, INK, "bold", Gravity.CENTER), lp(MATCH, WRAP, mt = 16))
+        content.addView(
+            text(message, 13.5f, MUTED, gravity = Gravity.CENTER, lineMult = 1.4f),
+            lp(MATCH, WRAP, mt = 8),
+        )
+        val primary = btnPrimary(positive, 50) {
+            sheet.dismiss()
+            onPositive?.invoke()
+        }
+        content.addView(primary, lp(MATCH, WRAP, mt = 20))
+        sheet.show()
     }
 
+    /** Themed confirmation sheet with a clear primary action and outline "Batal". */
     fun confirm(title: String, message: String, positive: String, negative: String = "Batal", onYes: () -> Unit) {
-        AlertDialog.Builder(ctx)
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton(positive) { _, _ -> onYes() }
-            .setNegativeButton(negative, null)
-            .show()
+        val sheet = bottomSheet(WHITE)
+        val content = sheet.content
+        content.setPadding(dp(22), 0, dp(22), dp(26))
+        val danger = positive.contains("hapus", ignoreCase = true) ||
+            positive.contains("abaikan", ignoreCase = true) ||
+            positive.contains("keluar", ignoreCase = true) ||
+            positive.contains("putus", ignoreCase = true) ||
+            positive.contains("nonaktif", ignoreCase = true)
+        val iconWrap = FrameLayout(ctx)
+        val circle = View(ctx)
+        circle.background = circleBg(if (danger) TILE_RED else WARN_SOFT, 68, rippleColor = null)
+        iconWrap.addView(circle, FrameLayout.LayoutParams(dp(68), dp(68), Gravity.CENTER))
+        iconWrap.addView(
+            icon(if (danger) R.drawable.ic_alert else R.drawable.ic_info, 28, if (danger) RED else WARN_DARK),
+            FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER),
+        )
+        content.addView(iconWrap, lp(MATCH, dp(68), mt = 8))
+        content.addView(text(title, 21f, INK, "bold", Gravity.CENTER), lp(MATCH, WRAP, mt = 16))
+        content.addView(
+            text(message, 13.5f, MUTED, gravity = Gravity.CENTER, lineMult = 1.4f),
+            lp(MATCH, WRAP, mt = 8),
+        )
+        val primary = if (danger) btnDanger(positive, 50) else btnPrimary(positive, 50)
+        primary.setOnClickListener {
+            sheet.dismiss()
+            onYes()
+        }
+        content.addView(primary, lp(MATCH, WRAP, mt = 20))
+        val cancel = btnOutline(negative, 48, INK) { sheet.dismiss() }
+        content.addView(cancel, lp(MATCH, WRAP, mt = 10))
+        sheet.show()
     }
 
     fun toast(message: String) {
@@ -1116,6 +1253,7 @@ class Kit(val ctx: Context) {
             window?.setDimAmount(0f)
             dialog.show()
             window?.setLayout(MATCH, WRAP)
+            panel.requestApplyInsets()
             panel.post {
                 if (!dialog.isShowing || closing) return@post
                 val h = panel.height.coerceAtLeast(1).toFloat()
@@ -1281,6 +1419,17 @@ class Kit(val ctx: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 isNavigationBarContrastEnforced = false
             }
+            WindowCompat.setDecorFitsSystemWindows(this, false)
+        }
+        // Sit above the keyboard / gesture bar while keeping the sheet background extended behind
+        // the transparent system bar (the inset becomes scroll padding, not a transparent gap).
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            scroll.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
         }
         if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
         return Sheet(dialog, content, scroll, col, handleRow)

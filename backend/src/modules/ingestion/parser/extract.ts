@@ -58,7 +58,7 @@ const OWN_ACCOUNT_RE =
 const INCOME_RE =
   /\b(masuk|diterima|menerima|terima|bertambah|cashback|cash\s*back|refund|kredit|received|gaji|pendapatan|incoming|mendapat|mendapatkan)\b/i;
 const EXPENSE_RE =
-  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|belanja|pembayaran|payment|paid|berhasil|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|pengeluaran|transfer\s+keluar|transfer\s+ke|qris)\b/i;
+  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|belanja|pembayaran|payment|paid|berhasil|terdebite|debit|terpotong|dipotong|terkirim|dikirim|ditransfer|mengirim|kirim|sent|beli|pengeluaran|transfer\s+keluar|transfer\s+ke|qris)\b/i;
 
 const MONTHS: Record<string, number> = {
   jan: 1,
@@ -112,7 +112,7 @@ export function parseAmountFromText(text: string): { minor: number; confidence: 
 }
 
 const STRONG_EXPENSE_RE =
-  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|pembayaran|payment|paid|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|transfer\s+keluar|transfer\s+ke|qris)\b/i;
+  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|pembayaran|payment|paid|terdebite|debit|terpotong|dipotong|terkirim|dikirim|ditransfer|mengirim|kirim|sent|beli|transfer\s+keluar|transfer\s+ke|qris)\b/i;
 
 function parseDirection(text: string): { direction: Direction | null; confidence: number } {
   if (WITHDRAWAL_RE.test(text)) return { direction: 'TRANSFER', confidence: 0.9 };

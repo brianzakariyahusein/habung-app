@@ -149,6 +149,12 @@ export class UpdateTransactionDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MINOR)
+  adminFeeMinor?: number;
 }
 
 export class UpdateTransactionCategoryDto {
@@ -214,6 +220,12 @@ export class ConfirmTransferDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MINOR)
+  adminFeeMinor?: number;
 }
 
 export class CreateTransferDto {
@@ -240,6 +252,12 @@ export class CreateTransferDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_MINOR)
+  adminFeeMinor?: number;
 
   @IsOptional()
   @IsUUID()

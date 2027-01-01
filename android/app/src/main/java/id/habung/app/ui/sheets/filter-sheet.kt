@@ -38,8 +38,8 @@ object FilterSheet {
         val sheet = k.bottomSheet()
         val content = sheet.content
         content.setPadding(k.dp(20), 0, k.dp(20), k.dp(24))
-        content.addView(k.text("Filter transaksi", 24f, k.INK, "bold"), k.lp(MATCH, WRAP))
-        content.addView(k.text("Persempit riwayat sesuai kebutuhan.", 13f, k.MUTED), k.lp(MATCH, WRAP, mt = 4, mb = 14))
+        content.addView(k.text("Filter transaksi", 22f, k.INK, "bold"), k.lp(MATCH, WRAP))
+        content.addView(k.text("Persempit riwayat sesuai kebutuhan.", 13f, k.MUTED), k.lp(MATCH, WRAP, mt = 4, mb = 16))
 
         val today = LocalDate.now()
         var month: Int = current.month ?: today.monthValue
@@ -71,23 +71,27 @@ object FilterSheet {
                 yearChips.forEachIndexed { idx, tv -> styleChip(tv, host, year == years[idx]) }
             }
             monthChips.add(chip)
-            monthRow.addView(chip, k.lp(WRAP, WRAP, mr = 8))
+            k.autoSize(chip, 9, 12)
+            chip.setPadding(k.dp(4), k.dp(7), k.dp(4), k.dp(7))
+            monthRow.addView(chip, k.lp(0, k.dp(38), 1f, ml = if (i == 0) 0 else 8))
         }
         content.addView(monthRow, k.lp(MATCH, WRAP, mb = 14))
 
         // ----- TAHUN -----
         content.addView(k.label("TAHUN", k.PRIMARY, 11f), k.lp(MATCH, WRAP, mb = 8))
-        years.forEach { y ->
+        years.forEachIndexed { idx, y ->
             val chip = k.chip(y.toString(), year == y) {
                 year = y
-                yearChips.forEachIndexed { idx, tv -> styleChip(tv, host, year == years[idx]) }
-                monthChips.forEachIndexed { idx, tv ->
-                    val dd = months[idx]
+                yearChips.forEachIndexed { i, tv -> styleChip(tv, host, year == years[i]) }
+                monthChips.forEachIndexed { i, tv ->
+                    val dd = months[i]
                     styleChip(tv, host, month == dd.monthValue && year == dd.year)
                 }
             }
             yearChips.add(chip)
-            yearRow.addView(chip, k.lp(WRAP, WRAP, mr = 8))
+            k.autoSize(chip, 9, 12)
+            chip.setPadding(k.dp(4), k.dp(7), k.dp(4), k.dp(7))
+            yearRow.addView(chip, k.lp(0, k.dp(38), 1f, ml = if (idx == 0) 0 else 8))
         }
         content.addView(yearRow, k.lp(MATCH, WRAP, mb = 14))
 
@@ -99,33 +103,35 @@ object FilterSheet {
         content.addView(accHeader, k.lp(MATCH, WRAP, mb = 8))
 
         val accChips = ArrayList<Pair<String?, TextView>>()
-        fun buildAccountChips() {
-            // recreate container content: we use a column to hold wrapped rows
-        }
         val accContainer = k.column()
-        val accRowsLayout = ArrayList<ArrayList<Pair<String?, TextView>>>()
+        val accOptions: List<Pair<String?, String>> = listOf<Pair<String?, String>>(null to "Semua") + accounts.map { it.first as String? to it.second }
         fun refreshAccChips() {
             accChips.forEach { (id, tv) ->
                 val selected = accountId == id
                 tv.background = k.rect(if (selected) k.PRIMARY else k.WHITE, 12f, if (selected) null else k.LINE, 1f, ripple = true)
                 tv.setTextColor(if (selected) k.WHITE else k.INK)
             }
-            val picked = accChips.firstOrNull { it.first == accountId }?.second?.text?.toString()
+            val picked = accOptions.firstOrNull { it.first == accountId }?.second
             accValue.text = picked ?: "Semua"
         }
-        val accOptions: List<Pair<String?, String>> = listOf<Pair<String?, String>>(null to "Semua") + accounts.map { it.first as String? to it.second }
         val perRow = 4
         accOptions.chunked(perRow).forEach { chunk ->
             val r = k.row()
-            chunk.forEach { (id, label) ->
+            chunk.forEachIndexed { idx, (id, label) ->
                 val short = label.removePrefix("Bank ").substringBefore(" ").ifBlank { label }
                 val tv = k.chip(short, accountId == id) {
                     accountId = if (accountId == id) null else id
                     accountName = if (accountId == id) accOptions.firstOrNull { it.first == id }?.second else null
                     refreshAccChips()
                 }
+                k.autoSize(tv, 8, 12)
+                tv.setPadding(k.dp(4), k.dp(7), k.dp(4), k.dp(7))
                 accChips.add(id to tv)
-                r.addView(tv, k.lp(WRAP, WRAP, mr = 8))
+                r.addView(tv, k.lp(0, k.dp(38), 1f, ml = if (idx == 0) 0 else 8))
+            }
+            // Keep the last row aligned with the 4-column grid.
+            for (i in chunk.size until perRow) {
+                r.addView(View(k.ctx), k.lp(0, k.dp(1), 1f, ml = 8))
             }
             accContainer.addView(r, k.lp(MATCH, WRAP, mb = 8))
         }
@@ -143,7 +149,7 @@ object FilterSheet {
         )
         val typeRow = k.row()
         val typeChips = ArrayList<Pair<String?, TextView>>()
-        typeOptions.forEach { (id, label) ->
+        typeOptions.forEachIndexed { idx, (id, label) ->
             val tv = k.chip(label, type == id) {
                 type = if (type == id) null else id
                 typeChips.forEach { (cid, ctv) ->
@@ -153,15 +159,16 @@ object FilterSheet {
                 }
                 typeValue.text = typeLabel(type) ?: "Semua"
             }
-            tv.setPadding(k.dp(11), k.dp(7), k.dp(11), k.dp(7))
+            k.autoSize(tv, 8, 12)
+            tv.setPadding(k.dp(4), k.dp(7), k.dp(4), k.dp(7))
             typeChips.add(id to tv)
-            typeRow.addView(tv, k.lp(WRAP, WRAP, mr = 6))
+            typeRow.addView(tv, k.lp(0, k.dp(38), 1f, ml = if (idx == 0) 0 else 6))
         }
         content.addView(typeRow, k.lp(MATCH, WRAP, mb = 18))
 
-        val apply = k.btnPrimary("Terapkan filter")
+        val apply = k.btnPrimary("Terapkan filter", 50)
         content.addView(apply, k.lp(MATCH, WRAP))
-        val reset = k.btnSoft("Reset filter")
+        val reset = k.btnSoft("Reset filter", 48)
         content.addView(reset, k.lp(MATCH, WRAP, mt = 10))
 
         apply.setOnClickListener {

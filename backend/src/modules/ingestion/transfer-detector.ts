@@ -20,7 +20,7 @@ export interface DetectedInternalTransfer<T extends TransferAccountCandidate = T
 }
 
 const TRANSFER_HINT_RE =
-  /\b(transfer|kirim|mengirim|terkirim|sent|pindah|top\s*up|topup|isi\s*saldo|dana\s+masuk|transfer\s+masuk)\b/i;
+  /\b(transfer|kirim|mengirim|terkirim|dikirim|ditransfer|sent|pindah|top\s*up|topup|isi\s*saldo|tambah\s*saldo|dana\s+masuk|uang\s+masuk|transfer\s+masuk|kiriman|terima|menerima|diterima|received|setor|pengiriman|transfer\s+keluar|uang\s+keluar|dana\s+keluar|saldo\s+berkurang|berkurang|masuk\s+ke|keluar\s+dari|tarik|penarikan)\b/i;
 
 const GENERIC_ALIASES = new Set([
   'bank',
@@ -39,6 +39,8 @@ const GENERIC_ALIASES = new Set([
   'tabungan',
   'utama',
   'harian',
+  'digital',
+  'mobile',
 ]);
 
 function normalize(value: string | null | undefined): string {
@@ -53,24 +55,62 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function stripFillers(value: string): string {
+  return value
+    .split(' ')
+    .filter((token) => token && !GENERIC_ALIASES.has(token))
+    .join(' ')
+    .trim();
+}
+
+/**
+ * Builds a tolerant matcher so "GoPay", "Go-Pay" and "Go Pay" all match while
+ * still requiring the alias to appear as a standalone phrase.
+ */
+function aliasPattern(alias: string): string {
+  const tokens = alias.split(' ').filter(Boolean);
+  const parts = tokens.map((token) => {
+    const chars = token.split('');
+    return chars.map(escapeRegex).join('[\\s-]?');
+  });
+  return `(?<![a-z0-9])${parts.join('[\\s-]?')}(?![a-z0-9])`;
+}
+
 function accountAliases(account: TransferAccountCandidate): string[] {
   const raw = [account.name, account.institutionName, account.institutionCode]
     .map((value) => normalize(value))
     .filter((value) => value.length >= 3 && !GENERIC_ALIASES.has(value));
-  const withoutBank = raw.map((value) => value.replace(/^bank\s+/, '')).filter((value) => value.length >= 3);
-  return [...new Set([...raw, ...withoutBank])];
+  const withoutBank = raw
+    .map((value) => value.replace(/^bank\s+/, ''))
+    .map(stripFillers)
+    .filter((value) => value.length >= 3 && !GENERIC_ALIASES.has(value));
+  const compact = raw.map((value) => value.replace(/\s+/g, '')).filter((value) => value.length >= 4);
+  const compactWithoutBank = withoutBank
+    .map((value) => value.replace(/\s+/g, ''))
+    .filter((value) => value.length >= 4);
+  return [...new Set([...raw, ...withoutBank, ...compact, ...compactWithoutBank])];
 }
 
 function containsAlias(normalizedText: string, alias: string): boolean {
-  const pattern = new RegExp(`(?:^|\\s)${escapeRegex(alias)}(?:\\s|$)`);
-  return pattern.test(normalizedText);
+  return new RegExp(aliasPattern(alias)).test(normalizedText);
 }
 
-function appearsAfterKeyword(normalizedText: string, keyword: 'dari' | 'ke', alias: string): boolean {
-  const pattern = new RegExp(
-    `\\b${keyword}\\s+(?:(?:dari|bank|akun|dompet|rekening|saldo)\\s+){0,2}${escapeRegex(alias)}(?:\\s|$)`,
-  );
-  return pattern.test(normalizedText);
+function appearsAfterKeyword(
+  normalizedText: string,
+  keyword: 'dari' | 'ke' | 'from' | 'to',
+  alias: string,
+): boolean {
+  const matcher = new RegExp(aliasPattern(alias), 'g');
+  const filler = '(?:dari|ke|bank|akun|dompet|rekening|saldo|aplikasi|milik|u\\/s)';
+  const before = new RegExp(`\\b${keyword}\\b(?:\\s+${filler}){0,3}\\s*$`);
+  let match: RegExpExecArray | null;
+  while ((match = matcher.exec(normalizedText)) !== null) {
+    const start = match.index;
+    const window = normalizedText.slice(Math.max(0, start - 48), start);
+    if (before.test(window)) return true;
+    if (match.index === matcher.lastIndex) matcher.lastIndex++;
+  }
+  return false;
 }
 
 export function detectInternalTransfer<T extends TransferAccountCandidate>(input: {
@@ -107,10 +147,22 @@ export function detectInternalTransfer<T extends TransferAccountCandidate>(input
   }
   if (!bestAccount) return null;
 
-  const matchedFrom = appearsAfterKeyword(text, 'dari', bestAlias);
-  const matchedTo = appearsAfterKeyword(text, 'ke', bestAlias);
-  const sourceFrom = sourceAliases.some((alias) => appearsAfterKeyword(text, 'dari', alias));
-  const sourceTo = sourceAliases.some((alias) => appearsAfterKeyword(text, 'ke', alias));
+  const aliasForDirection =
+    accountAliases(bestAccount).find((alias) => appearsAfterKeyword(text, 'ke', alias) || appearsAfterKeyword(text, 'dari', alias)) ??
+    bestAlias;
+  const matchedFrom =
+    appearsAfterKeyword(text, 'dari', aliasForDirection) ||
+    appearsAfterKeyword(text, 'from', aliasForDirection);
+  const matchedTo =
+    appearsAfterKeyword(text, 'ke', aliasForDirection) ||
+    appearsAfterKeyword(text, 'to', aliasForDirection);
+  const sourceFrom = sourceAliases.some(
+    (alias) =>
+      appearsAfterKeyword(text, 'dari', alias) || appearsAfterKeyword(text, 'from', alias),
+  );
+  const sourceTo = sourceAliases.some(
+    (alias) => appearsAfterKeyword(text, 'ke', alias) || appearsAfterKeyword(text, 'to', alias),
+  );
 
   let from = input.sourceAccount;
   let to = bestAccount;
@@ -126,6 +178,16 @@ export function detectInternalTransfer<T extends TransferAccountCandidate>(input
   } else if (matchedTo && !matchedFrom) {
     from = input.sourceAccount;
     to = bestAccount;
+  } else if (matchedFrom && matchedTo) {
+    // Both accounts appear after prepositions; prefer the explicit "dari" side
+    // when the text describes movement, otherwise fall back to notification side.
+    if (sourceFrom) {
+      from = input.sourceAccount;
+      to = bestAccount;
+    } else {
+      from = bestAccount;
+      to = input.sourceAccount;
+    }
   } else if (input.direction === 'INCOME') {
     from = bestAccount;
     to = input.sourceAccount;

@@ -178,30 +178,6 @@ class BudgetPage : BasePageFragment() {
 
         attachRoot(scroll)
     }
-
-    private fun showBudgetActions(item: JSONObject, name: String) {
-        val id = Ui.optString(item, "budgetId").ifBlank { Ui.optString(item, "id") }
-        val choices = arrayOf("Hapus anggaran")
-        android.app.AlertDialog.Builder(k.ctx)
-            .setTitle(name)
-            .setItems(choices) { _, _ ->
-                k.confirm("Hapus anggaran?", "Anggaran untuk kategori $name akan dihapus.", "Hapus") {
-                    Ui.background {
-                        val res = host.api.request("DELETE", "/budgets/$id")
-                        Ui.post { if (!alive) return@post
-                            if (res.ok) {
-                                k.toast("Anggaran dihapus.")
-                                host.notifyDataChanged()
-                                loadStatus()
-                            } else {
-                                k.toast("Gagal menghapus: " + apiError(res))
-                            }
-                        }
-                    }
-                }
-            }
-            .show()
-    }
 }
 
 /** Form "Tambah anggaran" (POST /budgets). */
