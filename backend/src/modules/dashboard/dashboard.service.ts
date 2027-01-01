@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { AccountStatus, BudgetPeriod, Prisma, TransactionStatus, TransactionType } from '@prisma/client';
 import { localDateOnly, localMonthWindowUtc, formatDateOnly } from '../../common/utils/dates';
+import {
+  TRANSACTION_PUBLIC_INCLUDE,
+  TransferRowLike,
+  buildTransferSummaryMap,
+  presentTransactionRow,
+} from '../../common/utils/transaction-presenter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { InvestmentsService } from '../investments/investments.service';
@@ -37,12 +43,9 @@ export class DashboardService {
       }),
       this.prisma.transaction.findMany({
         where: { userId, status: TransactionStatus.POSTED },
-        include: {
-          account: { select: { id: true, name: true, type: true, color: true, icon: true } },
-          category: { select: { id: true, name: true, icon: true, color: true } },
-        },
+        include: TRANSACTION_PUBLIC_INCLUDE,
         orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
-        take: 5,
+        take: 8,
       }),
       this.budgetsService.getStatus(userId, BudgetPeriod.MONTHLY, prefs),
       this.savings.progressForUser(userId, prefs.timezone),
@@ -105,19 +108,7 @@ export class DashboardService {
         status: item.status,
         periodEnd: item.periodEnd,
       })),
-      latestTransactions: latestTransactions.map((row) => ({
-        id: row.id,
-        accountId: row.accountId,
-        type: row.type,
-        amountMinor: row.amountMinor,
-        currency: row.currency,
-        occurredAt: row.occurredAt,
-        description: row.description,
-        status: row.status,
-        source: row.source,
-        account: row.account,
-        category: row.category,
-      })),
+      latestTransactions: await this.presentLatestTransactions(userId, latestTransactions),
       savings: {
         empty: savingsItems.length === 0,
         totalTargetMinor: totalSavingsTargetMinor,
@@ -282,6 +273,52 @@ export class DashboardService {
       return { start, end };
     }
     return localMonthWindowUtc(now, timeZone);
+  }
+
+  private async presentLatestTransactions(
+    userId: string,
+    rows: Awaited<ReturnType<DashboardService['findLatestRows']>>,
+  ) {
+    const firstPage = rows.slice(0, 5);
+    const groupIds = [
+      ...new Set(firstPage.map((row) => row.transferGroupId).filter((v): v is string => Boolean(v))),
+    ];
+    const siblings = groupIds.length
+      ? await this.prisma.transaction.findMany({
+          where: {
+            userId,
+            transferGroupId: { in: groupIds },
+            status: { not: TransactionStatus.VOIDED },
+          },
+          include: { account: { select: { id: true, name: true, type: true } } },
+        })
+      : [];
+    const summaries = buildTransferSummaryMap([
+      ...firstPage,
+      ...siblings,
+    ] as unknown as TransferRowLike[]);
+    const seenGroups = new Set<string>();
+    const out = [];
+    for (const row of firstPage) {
+      if (row.transferGroupId) {
+        if (seenGroups.has(row.transferGroupId)) continue;
+        seenGroups.add(row.transferGroupId);
+      }
+      const summary = summaries.get(row.id) ?? null;
+      const counterpart = summary
+        ? row.type === TransactionType.TRANSFER_OUT
+          ? summary.toAccount
+          : summary.fromAccount
+        : null;
+      out.push(presentTransactionRow(row, counterpart, summary));
+    }
+    return out;
+  }
+
+  private findLatestRows() {
+    return this.prisma.transaction.findMany({
+      include: TRANSACTION_PUBLIC_INCLUDE,
+    });
   }
 
   private async getPreferences(userId: string) {

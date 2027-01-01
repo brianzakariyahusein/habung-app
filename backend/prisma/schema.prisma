@@ -344,6 +344,7 @@ model User {
   notifications           Notification[]
   exportJobs              ExportJob[]
   idempotencyKeys         IdempotencyKey[]
+  transactionCodeSequences TransactionCodeSequence[]
 
   @@map("users")
 }
@@ -527,7 +528,9 @@ model Transaction {
   userId                   String                @map("user_id") @db.Uuid
   accountId                String                @map("account_id") @db.Uuid
   type                     TransactionType
+  code                     String?
   amountMinor              BigInt                @map("amount_minor")
+  adminFeeMinor            BigInt                @default(0) @map("admin_fee_minor")
   currency                 String                @default("IDR") @db.Char(3)
   occurredAt               DateTime              @map("occurred_at") @db.Timestamptz(6)
   description              String?
@@ -564,13 +567,27 @@ model Transaction {
   paymentRoutines   PaymentRoutine[]
 
   @@unique([userId, clientMutationId])
+  @@unique([userId, code, type])
   @@unique([userId, transferGroupId, type])
+  @@index([userId, code])
   @@index([userId, occurredAt])
   @@index([userId, accountId, status, occurredAt])
   @@index([userId, categoryId, status, occurredAt])
   @@index([userId, status])
   @@index([userId, status, uncategorized])
   @@map("transactions")
+}
+
+model TransactionCodeSequence {
+  userId String @map("user_id") @db.Uuid
+  prefix String @db.VarChar(8)
+  day    String @db.VarChar(8)
+  value  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, prefix, day])
+  @@map("transaction_code_sequences")
 }
 
 model TransactionAuditLog {

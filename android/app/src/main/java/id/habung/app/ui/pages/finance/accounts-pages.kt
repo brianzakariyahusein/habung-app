@@ -22,6 +22,7 @@ import id.habung.app.ui.common.Icons
 import id.habung.app.ui.common.Kit
 import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.RingDecorView
+import id.habung.app.ui.common.TransferHistoryUi
 import id.habung.app.ui.common.TxFormat
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
@@ -552,13 +553,16 @@ class AccountDetailPage : BasePageFragment() {
         }
         if (loadingNow) return
         loadingNow = true
-        apiGet("/accounts/$accountId/overview", mapOf("limit" to "30"), useCache = false) { res ->
+        apiGet("/accounts/$accountId/overview", mapOf("limit" to "5"), useCache = false) { res ->
             loadingNow = false
             if (res.ok) {
                 try {
                     val root = res.jsonObject()
                     val account = root.optJSONObject("account") ?: root
-                    val txArr = root.optJSONObject("transactions")?.optJSONArray("data") ?: JSONArray()
+                    val txRaw = root.optJSONObject("transactions")?.optJSONArray("data") ?: JSONArray()
+                    // Detail akun shows only the 5 most recent transactions.
+                    val txArr = JSONArray()
+                    for (i in 0 until minOf(txRaw.length(), 5)) txRaw.optJSONObject(i)?.let { txArr.put(it) }
                     lastAccount = account
                     lastTransactions = txArr
                     render(account)
@@ -675,8 +679,10 @@ class AccountDetailPage : BasePageFragment() {
             col.addView(empty, MATCH, WRAP)
         } else {
             val groups = LinkedHashMap<LocalDate, ArrayList<JSONObject>>()
+            val seenTransferGroups = HashSet<String>()
             for (i in 0 until lastTransactions.length()) {
                 val tx = lastTransactions.optJSONObject(i) ?: continue
+                if (TransferHistoryUi.isDuplicate(tx, seenTransferGroups)) continue
                 groups.getOrPut(txDate(Ui.optString(tx, "occurredAt"))) { ArrayList() }.add(tx)
             }
             val today = LocalDate.now()
@@ -708,7 +714,11 @@ class AccountDetailPage : BasePageFragment() {
                 body.background = k.bottomRounded(k.WHITE, 18f)
                 body.setPadding(0, k.dp(4), 0, k.dp(4))
                 list.forEachIndexed { idx, tx ->
-                    body.addView(accountHistoryRow(tx, Ui.optString(a, "name")), MATCH, WRAP)
+                    if (TransferHistoryUi.isTransfer(tx)) {
+                        body.addView(TransferHistoryUi.row(host, tx), MATCH, WRAP)
+                    } else {
+                        body.addView(accountHistoryRow(tx, Ui.optString(a, "name")), MATCH, WRAP)
+                    }
                     if (idx != list.lastIndex) {
                         val d = View(k.ctx)
                         d.setBackgroundColor(k.LINE)

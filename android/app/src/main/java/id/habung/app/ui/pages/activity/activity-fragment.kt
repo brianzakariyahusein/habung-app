@@ -20,6 +20,7 @@ import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.TxFormat
 import id.habung.app.ui.common.PendingReviewUi
 import id.habung.app.ui.common.ReviewBundle
+import id.habung.app.ui.common.TransferHistoryUi
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
 import id.habung.app.ui.common.WaveHeroView
@@ -184,11 +185,14 @@ class ActivityFragment : BasePageFragment() {
             } catch (_: Exception) {
                 JSONArray()
             }
-            // Drafts awaiting review are listed on the Perlu Ditinjau tab instead.
+            // Drafts awaiting review are listed on the Perlu Ditinjau tab instead. Both sides of a
+            // transfer collapse into a single expandable transfer row.
             val posted = JSONArray()
+            val seenTransferGroups = HashSet<String>()
             for (i in 0 until items.length()) {
                 val tx = items.optJSONObject(i) ?: continue
                 if (Ui.optString(tx, "status").uppercase() == "PENDING_REVIEW") continue
+                if (TransferHistoryUi.isDuplicate(tx, seenTransferGroups)) continue
                 posted.put(tx)
             }
             renderTransactionsInto(bodyHolder, posted, monthDate)
@@ -340,7 +344,11 @@ class ActivityFragment : BasePageFragment() {
             body.background = k.bottomRounded(k.WHITE, 18f)
             body.setPadding(0, k.dp(4), 0, k.dp(4))
             list.forEachIndexed { idx, tx ->
-                body.addView(activityRow(tx), MATCH, WRAP)
+                if (TransferHistoryUi.isTransfer(tx)) {
+                    body.addView(TransferHistoryUi.row(host, tx), MATCH, WRAP)
+                } else {
+                    body.addView(activityRow(tx), MATCH, WRAP)
+                }
                 if (idx != list.lastIndex) {
                     val d = View(k.ctx)
                     d.setBackgroundColor(k.LINE)

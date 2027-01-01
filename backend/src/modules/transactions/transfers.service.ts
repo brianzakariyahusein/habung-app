@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { Errors } from '../../common/errors';
 import { newId } from '../../common/utils/id';
+import { nextTransactionCode } from '../../common/utils/transaction-code';
 import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateTransferDto } from './dto/transactions.dto';
@@ -46,10 +47,15 @@ export class TransfersService {
         }
       }
       const amountMinor = BigInt(dto.amountMinor);
+      const adminFeeMinor = BigInt(dto.adminFeeMinor ?? 0);
+      if (adminFeeMinor < 0n) throw Errors.validation('adminFeeMinor must not be negative');
       const transferGroupId = newId();
+      const code = await nextTransactionCode(tx, userId, occurredAt, 'TRF');
       const base = {
         userId,
+        code,
         amountMinor,
+        adminFeeMinor,
         currency: fromAccount.currency,
         occurredAt,
         description: dto.description ?? null,
@@ -75,7 +81,7 @@ export class TransfersService {
         },
       });
 
-      await this.ledger.applyBalanceDelta(tx, fromAccount.id, -amountMinor);
+      await this.ledger.applyBalanceDelta(tx, fromAccount.id, -(amountMinor + adminFeeMinor));
       await this.ledger.applyBalanceDelta(tx, toAccount.id, amountMinor);
 
       for (const row of [outTx, inTx]) {
@@ -88,8 +94,10 @@ export class TransfersService {
           {
             type: row.type,
             amountMinor: row.amountMinor.toString(),
+            adminFeeMinor: row.adminFeeMinor.toString(),
             accountId: row.accountId,
             transferGroupId,
+            code,
             status: row.status,
           },
         );
@@ -112,9 +120,11 @@ export class TransfersService {
 
   private present(row: {
     id: string;
+    code: string | null;
     accountId: string;
     type: TransactionType;
     amountMinor: bigint;
+    adminFeeMinor: bigint;
     currency: string;
     occurredAt: Date;
     description: string | null;
@@ -128,9 +138,11 @@ export class TransfersService {
   }) {
     return {
       id: row.id,
+      code: row.code,
       accountId: row.accountId,
       type: row.type,
       amountMinor: row.amountMinor,
+      adminFeeMinor: row.adminFeeMinor,
       currency: row.currency,
       occurredAt: row.occurredAt,
       description: row.description,

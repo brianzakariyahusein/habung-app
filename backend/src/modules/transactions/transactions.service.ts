@@ -16,8 +16,16 @@ import { newId } from '../../common/utils/id';
 import { normalizeMerchantKey } from '../../common/utils/merchant';
 import {
   TRANSACTION_PUBLIC_INCLUDE,
+  TransferRowLike,
+  TransferSummary,
+  buildTransferSummaryMap,
   presentTransactionRow,
 } from '../../common/utils/transaction-presenter';
+import {
+  codePrefixFor,
+  nextTransactionCode,
+} from '../../common/utils/transaction-code';
+import { StorageService } from '../../storage/storage.service';
 import { CategoriesService } from '../categories/categories.service';
 import { CategorizationService, CategorizationResult } from '../categories/categorization.service';
 import { LedgerService, transactionEffect } from '../ledger/ledger.service';
@@ -54,6 +62,7 @@ export interface InternalTransactionInput {
   clientMutationId?: string | null;
   postedAt?: Date | null;
   categorization?: CategorizationResult;
+  adminFeeMinor?: number;
 }
 
 @Injectable()
@@ -65,6 +74,7 @@ export class TransactionsService {
     private readonly categorization: CategorizationService,
     private readonly config: ConfigService,
     private readonly transfers: TransfersService,
+    private readonly storage: StorageService,
   ) {}
 
   async create(userId: string, dto: CreateTransactionDto) {
@@ -198,12 +208,21 @@ export class TransactionsService {
     const toDecimal = (value: number | null | undefined) =>
       value === null || value === undefined ? undefined : new Prisma.Decimal(value);
 
+    const code = await nextTransactionCode(
+      tx,
+      userId,
+      input.occurredAt,
+      codePrefixFor(input.type, input.extractionMetadata),
+    );
+
     const created = await tx.transaction.create({
       data: {
         userId,
         accountId: account.id,
+        code,
         type: input.type,
         amountMinor: BigInt(input.amountMinor),
+        adminFeeMinor: BigInt(input.adminFeeMinor ?? 0),
         currency: (input.currency ?? account.currency).toUpperCase(),
         occurredAt: input.occurredAt,
         description: input.description ?? null,
@@ -310,20 +329,27 @@ export class TransactionsService {
       include: { ...TRANSACTION_INCLUDE, attachments: { where: { deletedAt: null } } },
     });
     if (!row) throw Errors.notFound('Transaction not found');
-    const counterpart = row.transferGroupId
-      ? await this.findTransferCounterpart(userId, row.id, row.transferGroupId)
-      : null;
-    return {
-      ...this.present(row, counterpart),
-      attachments: row.attachments.map((attachment) => ({
-        id: attachment.id,
-        mimeType: attachment.mimeType,
-        fileSizeBytes: attachment.fileSizeBytes,
-        ocrStatus: attachment.ocrStatus,
-        storageKey: attachment.storageKey,
-        createdAt: attachment.createdAt,
-      })),
-    };
+    const presented = (await this.presentRowsWithCounterparts(userId, [row]))[0];
+    const ttl = this.config.get<number>('exports.urlTtlSeconds') ?? 900;
+    const storeAvailable = this.storage.isConfigured();
+    const attachments = await Promise.all(
+      row.attachments.map(async (attachment) => {
+        const url = storeAvailable
+          ? await this.storage.getDownloadUrl(attachment.storageKey, ttl).catch(() => null)
+          : null;
+        return {
+          id: attachment.id,
+          mimeType: attachment.mimeType,
+          fileSizeBytes: attachment.fileSizeBytes,
+          ocrStatus: attachment.ocrStatus,
+          storageKey: attachment.storageKey,
+          createdAt: attachment.createdAt,
+          url,
+          ...(url ? { urlExpiresAt: new Date(Date.now() + ttl * 1000) } : {}),
+        };
+      }),
+    );
+    return { ...presented, attachments };
   }
 
   async update(userId: string, id: string, dto: UpdateTransactionDto) {
@@ -478,6 +504,8 @@ export class TransactionsService {
     const occurredAt = dto.occurredAt ? new Date(dto.occurredAt) : existing.occurredAt;
     if (Number.isNaN(occurredAt.getTime())) throw Errors.validation('occurredAt is not a valid timestamp');
     const amountMinor = BigInt(dto.amountMinor ?? Number(existing.amountMinor));
+    const adminFeeMinor = BigInt(dto.adminFeeMinor ?? Number(existing.adminFeeMinor));
+    if (adminFeeMinor < 0n) throw Errors.validation('adminFeeMinor must not be negative');
     const rows = existing.transferGroupId
       ? await tx.transaction.findMany({
           where: {
@@ -512,6 +540,7 @@ export class TransactionsService {
         },
         data: {
           amountMinor,
+          adminFeeMinor,
           occurredAt,
           description: nextDescription,
           notes: nextNotes,
@@ -520,7 +549,13 @@ export class TransactionsService {
     } else {
       await tx.transaction.update({
         where: { id: existing.id },
-        data: { amountMinor, occurredAt, description: nextDescription, notes: nextNotes },
+        data: {
+          amountMinor,
+          adminFeeMinor,
+          occurredAt,
+          description: nextDescription,
+          notes: nextNotes,
+        },
       });
     }
 
@@ -723,6 +758,7 @@ export class TransactionsService {
         occurredAt: dto.occurredAt,
         description: dto.description ?? existing.description ?? undefined,
         notes: dto.notes ?? existing.notes ?? undefined,
+        adminFeeMinor: dto.adminFeeMinor ?? 0,
       });
       await this.ledger.writeTransactionAudit(
         tx,
@@ -741,6 +777,7 @@ export class TransactionsService {
           fromAccountId: dto.fromAccountId,
           toAccountId: dto.toAccountId,
           amountMinor: String(dto.amountMinor),
+          adminFeeMinor: String(dto.adminFeeMinor ?? 0),
         },
       );
       return { ...transfer, draftTransactionId: id };
@@ -1046,50 +1083,37 @@ export class TransactionsService {
           .filter((value): value is string => Boolean(value)),
       ),
     ];
-    const counterpartByTransaction = new Map<
-      string,
-      { id: string; name: string; type: string | null }
-    >();
-    if (transferGroupIds.length > 0) {
-      const siblings = await this.prisma.transaction.findMany({
-        where: {
-          userId,
-          transferGroupId: { in: transferGroupIds },
-          status: { not: TransactionStatus.VOIDED },
-        },
-        include: { account: { select: { id: true, name: true, type: true } } },
-      });
-      const rowsByGroup = new Map<string, typeof siblings>();
-      for (const sibling of siblings) {
-        if (!sibling.transferGroupId) continue;
-        const list = rowsByGroup.get(sibling.transferGroupId) ?? [];
-        list.push(sibling);
-        rowsByGroup.set(sibling.transferGroupId, list);
-      }
-      for (const row of rows) {
-        if (!row.transferGroupId) continue;
-        const sibling = (rowsByGroup.get(row.transferGroupId) ?? []).find(
-          (candidate) => candidate.id !== row.id,
-        );
-        if (sibling) {
-          counterpartByTransaction.set(row.id, {
-            id: sibling.account.id,
-            name: sibling.account.name,
-            type: sibling.account.type,
-          });
-        }
-      }
-    }
-    return rows.map((row) =>
-      this.present(row, row.transferGroupId ? counterpartByTransaction.get(row.id) ?? null : null),
-    );
+    const siblings = transferGroupIds.length
+      ? await this.prisma.transaction.findMany({
+          where: {
+            userId,
+            transferGroupId: { in: transferGroupIds },
+            status: { not: TransactionStatus.VOIDED },
+          },
+          include: { account: { select: { id: true, name: true, type: true } } },
+        })
+      : [];
+    const summaryByTransaction = buildTransferSummaryMap([
+      ...rows,
+      ...siblings,
+    ] as unknown as TransferRowLike[]);
+    return rows.map((row) => {
+      const summary = summaryByTransaction.get(row.id) ?? null;
+      const counterpart = summary
+        ? row.type === TransactionType.TRANSFER_OUT
+          ? summary.toAccount
+          : summary.fromAccount
+        : null;
+      return presentTransactionRow(row, counterpart, summary);
+    });
   }
 
   present(
     row: TransactionWithRelations,
     transferCounterpart: { id: string; name: string; type: string | null } | null = null,
+    transfer: TransferSummary | null = null,
   ) {
-    return presentTransactionRow(row, transferCounterpart);
+    return presentTransactionRow(row, transferCounterpart, transfer);
   }
 
   /** Generates a UUID v7 for transfer groups / new records. */

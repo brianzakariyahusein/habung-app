@@ -35,8 +35,6 @@ import id.habung.app.ui.common.Kit
 import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
-import id.habung.app.ui.components.FormField
-import id.habung.app.ui.components.FormFieldType
 import id.habung.app.ui.pages.activity.ActivityFragment
 import id.habung.app.ui.pages.auth.AuthFragment
 import id.habung.app.ui.pages.auth.SplashFragment
@@ -564,24 +562,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun editBaseUrlDialog() {
-        Ui.form(
-            this,
-            "URL Backend",
-            listOf(FormField("baseUrl", "URL Backend", FormFieldType.TEXT, session.baseUrl)),
-            "Simpan",
-        ) { values ->
-            val value = values["baseUrl"].orEmpty()
-            if (value.isNotEmpty()) {
-                session.baseUrl = value
-                if (session.isLoggedIn()) {
-                    initCaptureRuntime()
-                    NotificationSourceSyncScheduler.enqueue(this)
-                    showTab(currentTab)
-                } else {
-                    showAuth()
-                }
+        val k = kit
+        val sheet = k.bottomSheet(k.WHITE)
+        val content = sheet.content
+        content.setPadding(k.dp(20), 0, k.dp(20), k.dp(26))
+        content.addView(k.text("URL Backend", 22f, k.INK, "bold"), k.lp(MATCH, WRAP))
+        content.addView(
+            k.text("Alamat server API yang dipakai aplikasi ini.", 13f, k.MUTED),
+            k.lp(MATCH, WRAP, mt = 4, mb = 14),
+        )
+        val urlField = k.field("https://…", session.baseUrl)
+        content.addView(k.fieldLabel("URL Backend"), k.lp(MATCH, WRAP, mb = 6))
+        content.addView(urlField.root, k.lp(MATCH, WRAP, mb = 14))
+        val save = k.btnPrimary("Simpan")
+        content.addView(save, k.lp(MATCH, WRAP))
+        save.setOnClickListener {
+            val value = urlField.text.trim()
+            if (value.isEmpty()) {
+                k.toast("URL backend tidak boleh kosong.")
+                return@setOnClickListener
+            }
+            sheet.dismiss()
+            session.baseUrl = value
+            if (session.isLoggedIn()) {
+                initCaptureRuntime()
+                NotificationSourceSyncScheduler.enqueue(this)
+                showTab(currentTab)
+            } else {
+                showAuth()
             }
         }
+        sheet.show()
     }
 
     // ---------------- export helper ----------------

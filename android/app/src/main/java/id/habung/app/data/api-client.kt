@@ -115,6 +115,63 @@ class ApiClient(
         }
     }
 
+    /**
+     * Uploads a single file as multipart/form-data (field name "file"), used for
+     * transaction attachments. Refreshes the access token once on HTTP 401 just
+     * like [request].
+     */
+    fun uploadFile(
+        path: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+    ): ApiResult {
+        val first = executeMultipart(path, bytes, fileName, mimeType)
+        if (first.status == HttpURLConnection.HTTP_UNAUTHORIZED && tokenRefresher.refresh()) {
+            return executeMultipart(path, bytes, fileName, mimeType)
+        }
+        return first
+    }
+
+    private fun executeMultipart(
+        path: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+    ): ApiResult {
+        return try {
+            val url = "${session.baseUrl}${path}"
+            val boundary = "----Habung" + UUID.randomUUID().toString().replace("-", "")
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                doOutput = true
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer " + session.accessToken())
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            }
+            val safeName = fileName.replace("\"", "").replace("\r", "").replace("\n", "").ifBlank { "lampiran" }
+            val safeMime = mimeType.ifBlank { "application/octet-stream" }
+            connection.outputStream.use { out ->
+                val header = "--$boundary\r\n" +
+                    "Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n" +
+                    "Content-Type: $safeMime\r\n\r\n"
+                out.write(header.toByteArray(StandardCharsets.UTF_8))
+                out.write(bytes)
+                out.write("\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8))
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+            connection.disconnect()
+            ApiResult(status, text)
+        } catch (error: Exception) {
+            ApiResult(0, "Network error: ${error.message ?: error.javaClass.simpleName}")
+        }
+    }
+
     companion object {
         fun newIdempotencyKey(): String = UUID.randomUUID().toString()
     }

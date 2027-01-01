@@ -8,6 +8,7 @@ import id.habung.app.R
 import id.habung.app.ui.common.BasePageFragment
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.MATCH
+import id.habung.app.ui.common.TransferHistoryUi
 import id.habung.app.ui.common.TxFormat
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
@@ -171,11 +172,21 @@ class BudgetDetailPage : BasePageFragment() {
             )
             col.addView(empty, MATCH, WRAP)
         } else {
-            val listCard = k.card(18f, k.WHITE, 0, 4, k.LINE)
+            val shown = ArrayList<JSONObject>()
+            val seenTransferGroups = HashSet<String>()
             for (i in 0 until count) {
                 val tx = transactions.optJSONObject(i) ?: continue
-                listCard.addView(txRow(tx), MATCH, WRAP)
-                if (i != count - 1) {
+                if (TransferHistoryUi.isDuplicate(tx, seenTransferGroups)) continue
+                shown.add(tx)
+            }
+            val listCard = k.card(18f, k.WHITE, 0, 4, k.LINE)
+            shown.forEachIndexed { idx, tx ->
+                if (TransferHistoryUi.isTransfer(tx)) {
+                    listCard.addView(TransferHistoryUi.row(host, tx), MATCH, WRAP)
+                } else {
+                    listCard.addView(txRow(tx), MATCH, WRAP)
+                }
+                if (idx != shown.lastIndex) {
                     val d = View(k.ctx)
                     d.setBackgroundColor(k.LINE)
                     listCard.addView(d, k.lp(MATCH, 1, ml = 16, mr = 16))

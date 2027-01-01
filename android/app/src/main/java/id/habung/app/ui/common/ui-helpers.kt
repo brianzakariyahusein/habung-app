@@ -3,12 +3,9 @@ package id.habung.app.ui.common
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.view.LayoutInflater
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import id.habung.app.data.ApiClient
 import id.habung.app.data.ApiResult
-import id.habung.app.databinding.DialogMessageBinding
 import id.habung.app.ui.components.FormDialog
 import id.habung.app.ui.components.FormField
 import org.json.JSONArray
@@ -67,13 +64,7 @@ object Ui {
     }
 
     fun showPretty(context: Context, title: String, text: String) {
-        val binding = DialogMessageBinding.inflate(LayoutInflater.from(context))
-        binding.dialogMessage.text = text
-        AlertDialog.Builder(context)
-            .setTitle(title)
-            .setView(binding.root)
-            .setPositiveButton("Tutup", null)
-            .show()
+        Kit(context).alert(title, text)
     }
 
     fun loadInto(
@@ -207,6 +198,10 @@ object Ui {
     /** ISO-8601 instant for a date at the current local time (occurredAt fields). */
     fun isoForDate(date: LocalDate): String =
         date.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toString()
+
+    /** ISO-8601 instant for an explicit local date + time (hour, minute and second). */
+    fun isoForDateTime(date: LocalDate, time: LocalTime): String =
+        date.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toString()
 
     /** ISO-8601 offset start/end boundaries used by GET /transactions from/to filters. */
     fun startOfDayIso(date: LocalDate): String =

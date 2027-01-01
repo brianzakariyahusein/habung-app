@@ -276,6 +276,7 @@ object PendingReviewUi {
                     .put("occurredAt", occurredAt)
                     .put("description", description)
                     .put("notes", notes)
+                    .put("adminFeeMinor", tx.optLong("adminFeeMinor", 0L))
                 val res = host.api.request(
                     "POST",
                     "/transactions/$id/confirm-transfer",
@@ -344,11 +345,13 @@ object PendingReviewUi {
         var direction = originalDir
         var amountValue = tx.optLong("amountMinor", 0L)
         val originalOccurred = Ui.optString(tx, "occurredAt").ifBlank { Ui.nowIso() }
-        val originalDate = try {
-            Instant.parse(originalOccurred).atZone(ZoneId.systemDefault()).toLocalDate()
+        val originalZoned = try {
+            Instant.parse(originalOccurred).atZone(ZoneId.systemDefault())
         } catch (_: Exception) {
-            Ui.parseDate(originalOccurred) ?: LocalDate.now()
+            null
         }
+        val originalDate = originalZoned?.toLocalDate() ?: Ui.parseDate(originalOccurred) ?: LocalDate.now()
+        val originalTime = originalZoned?.toLocalTime()?.withNano(0) ?: java.time.LocalTime.now().withNano(0)
         val originalAccountId = Ui.optString(tx, "accountId").ifBlank { Ui.optString(tx.optJSONObject("account"), "id") }
         val metaTransfer = transferAccounts(tx, accounts)
         var accountId: String? = originalAccountId.takeIf { a -> accounts.any { it.first == a } } ?: accounts.firstOrNull()?.first
@@ -356,6 +359,7 @@ object PendingReviewUi {
         var toId: String? = if (originalDir == "TRANSFER" && metaTransfer != null) metaTransfer.second
             else accounts.firstOrNull { it.first != fromId }?.first ?: accounts.firstOrNull()?.first
         var categoryId: String? = Ui.optString(tx, "categoryId").takeIf { it.isNotBlank() }
+        var adminFeeValue = tx.optLong("adminFeeMinor", 0L)
 
         // Header
         val head = k.row(Gravity.CENTER_VERTICAL)
@@ -398,6 +402,18 @@ object PendingReviewUi {
 
         val categoryHolder = k.column()
         val accountHolder = k.column()
+        val feeHolder = k.column()
+        fun renderFee() {
+            feeHolder.removeAllViews()
+            if (direction != "TRANSFER") return
+            feeHolder.addView(k.fieldLabel("Biaya admin", trailing = "Opsional"), k.lp(MATCH, WRAP, mb = 6))
+            val box = k.groupedAmountField(adminFeeValue, onText = { adminFeeValue = it })
+            feeHolder.addView(box.root, k.lp(MATCH, WRAP, mb = 4))
+            feeHolder.addView(
+                k.text("Biaya admin mengurangi saldo akun asal dan tidak menambah saldo tujuan.", 11.5f, k.MUTED, lineMult = 1.3f),
+                k.lp(MATCH, WRAP, mb = 10),
+            )
+        }
         fun renderCategory() {
             categoryHolder.removeAllViews()
             categoryHolder.addView(k.fieldLabel("Kategori (wajib)"), k.lp(MATCH, WRAP, mb = 6))
@@ -479,6 +495,7 @@ object PendingReviewUi {
                     styleSegments()
                     renderCategory()
                     renderAccounts()
+                    renderFee()
                 }
             }
         }
@@ -486,11 +503,21 @@ object PendingReviewUi {
 
         content.addView(categoryHolder, k.lp(MATCH, WRAP, mb = 12))
         content.addView(accountHolder, k.lp(MATCH, WRAP, mb = 12))
+        content.addView(feeHolder, k.lp(MATCH, WRAP))
 
-        // Date
-        content.addView(k.fieldLabel("Tanggal"), k.lp(MATCH, WRAP, mb = 6))
+        // Date & time
         val dateField = k.dateField(originalDate)
-        content.addView(dateField.root, k.lp(MATCH, WRAP, mb = 12))
+        val timeField = k.timeField(originalTime)
+        val dateTimeRow = k.row(Gravity.TOP)
+        val dateCol = k.column()
+        dateCol.addView(k.fieldLabel("Tanggal"), k.lp(MATCH, WRAP, mb = 6))
+        dateCol.addView(dateField.root, MATCH, WRAP)
+        val timeCol = k.column()
+        timeCol.addView(k.fieldLabel("Waktu"), k.lp(MATCH, WRAP, mb = 6))
+        timeCol.addView(timeField.root, MATCH, WRAP)
+        dateTimeRow.addView(dateCol, k.lp(0, WRAP, 1f, mr = 6))
+        dateTimeRow.addView(timeCol, k.lp(0, WRAP, 1f, ml = 6))
+        content.addView(dateTimeRow, k.lp(MATCH, WRAP, mb = 12))
 
         // Description & notes
         content.addView(k.fieldLabel("Nama transaksi"), k.lp(MATCH, WRAP, mb = 6))
@@ -511,6 +538,7 @@ object PendingReviewUi {
         styleSegments()
         renderCategory()
         renderAccounts()
+        renderFee()
 
         var saving = false
         fun setSaving(on: Boolean) {
@@ -533,7 +561,11 @@ object PendingReviewUi {
             }
             val name = nameField.text.ifBlank { fallbackName }
             val notes = notesField.text
-            val occurredAt = if (dateField.date == originalDate) originalOccurred else Ui.isoForDate(dateField.date)
+            val occurredAt = if (dateField.date == originalDate && timeField.time == originalTime) {
+                originalOccurred
+            } else {
+                Ui.isoForDateTime(dateField.date, timeField.time)
+            }
             if (direction == "TRANSFER") {
                 val from = fromId
                 val to = toId
@@ -554,6 +586,7 @@ object PendingReviewUi {
                         .put("occurredAt", occurredAt)
                         .put("description", name)
                         .put("notes", notes)
+                        .put("adminFeeMinor", adminFeeValue)
                     val res = host.api.request(
                         "POST",
                         "/transactions/$id/confirm-transfer",

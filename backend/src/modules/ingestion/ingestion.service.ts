@@ -299,31 +299,75 @@ export class IngestionService {
         sourceAccount: account,
         accounts: activeAccounts,
       });
-      if (transfer) {
-        const existingDraft = await this.findPendingTransferDraft(tx, userId, {
+
+      // Even when the notification wording does not explicitly name the other
+      // account, it may be the destination/source notice for an already-open
+      // transfer draft (e.g. "Dana masuk Rp100.000"). Match that side by account
+      // and direction so it merges into the transfer instead of creating a
+      // duplicate pending income/expense row.
+      const existingDraft = transfer
+        ? await this.findPendingTransferDraft(tx, userId, {
+            amountMinor: BigInt(extraction.amountMinor),
+            occurredAt,
+            fromAccountId: transfer.fromAccount.id,
+            toAccountId: transfer.toAccount.id,
+            sourceOrigin,
+            sourceReference,
+            direction: extraction.direction,
+          })
+        : await this.findPendingTransferDraft(tx, userId, {
+            amountMinor: BigInt(extraction.amountMinor),
+            occurredAt,
+            fromAccountId: null,
+            toAccountId: null,
+            fallbackAccountId: account.id,
+            fallbackDirection: extraction.direction,
+            sourceOrigin,
+            sourceReference,
+            direction: extraction.direction,
+          });
+
+      if (transfer && existingDraft) {
+        await this.mergeEventIntoTransaction(tx, userId, baseEvent, existingDraft, {
+          description: transfer.description,
+          sourceReference,
+          extraction,
+        });
+        await this.absorbPendingTransferDuplicates(tx, userId, existingDraft, {
+          toAccountId: transfer.toAccount.id,
+          fromAccountId: transfer.fromAccount.id,
           amountMinor: BigInt(extraction.amountMinor),
           occurredAt,
-          fromAccountId: transfer.fromAccount.id,
-          toAccountId: transfer.toAccount.id,
-          sourceOrigin,
-          sourceReference,
         });
-        if (existingDraft) {
-          await this.mergeEventIntoTransaction(tx, userId, baseEvent, existingDraft, {
-            description: transfer.description,
-            sourceReference,
-            extraction,
-          });
-          return {
-            eventId,
-            status: 'MERGED',
-            eventStatus: IngestionStatus.MERGED,
-            transaction: this.presentTransaction(await this.reloadTransaction(tx, existingDraft.id)),
-            merged: true,
-            message: 'Transfer notification matched the same pending transfer draft.',
-          };
-        }
+        return {
+          eventId,
+          status: 'MERGED',
+          eventStatus: IngestionStatus.MERGED,
+          transaction: this.presentTransaction(await this.reloadTransaction(tx, existingDraft.id)),
+          merged: true,
+          message: 'Transfer notification matched the same pending transfer draft.',
+        };
+      }
 
+      if (!transfer && existingDraft) {
+        const fallbackDescription =
+          extraction.merchant ?? input.fallbackDescription ?? 'Transfer antar akun';
+        await this.mergeEventIntoTransaction(tx, userId, baseEvent, existingDraft, {
+          description: fallbackDescription,
+          sourceReference,
+          extraction,
+        });
+        return {
+          eventId,
+          status: 'MERGED',
+          eventStatus: IngestionStatus.MERGED,
+          transaction: this.presentTransaction(await this.reloadTransaction(tx, existingDraft.id)),
+          merged: true,
+          message: 'This notification matched an existing pending transfer draft.',
+        };
+      }
+
+      if (transfer) {
         const createdTransferDraft = await this.transactions.createInTransaction(tx, userId, {
           accountId: transfer.fromAccount.id,
           type: TransactionType.EXPENSE,
@@ -348,6 +392,15 @@ export class IngestionService {
             transferFromName: transfer.fromAccount.name,
             transferToName: transfer.toAccount.name,
           },
+        });
+        // The opposite-side push/email may have arrived first and already created
+        // a pending income/expense row for the same nominal. Fold those rows into
+        // the transfer draft so only one review item remains.
+        await this.absorbPendingTransferDuplicates(tx, userId, createdTransferDraft, {
+          toAccountId: transfer.toAccount.id,
+          fromAccountId: transfer.fromAccount.id,
+          amountMinor: BigInt(extraction.amountMinor),
+          occurredAt,
         });
         const transferEvent = await tx.ingestionEvent.create({
           data: {
@@ -619,8 +672,11 @@ export class IngestionService {
     input: {
       amountMinor: bigint;
       occurredAt: Date;
-      fromAccountId: string;
-      toAccountId: string;
+      fromAccountId: string | null;
+      toAccountId: string | null;
+      fallbackAccountId?: string;
+      fallbackDirection?: 'INCOME' | 'EXPENSE';
+      direction?: 'INCOME' | 'EXPENSE';
       sourceOrigin: string | null;
       sourceReference: string | null;
     },
@@ -645,9 +701,15 @@ export class IngestionService {
       const from = typeof meta.transferFromAccountId === 'string' ? meta.transferFromAccountId : '';
       const to = typeof meta.transferToAccountId === 'string' ? meta.transferToAccountId : '';
       const samePair =
-        (from === input.fromAccountId && to === input.toAccountId) ||
-        (from === input.toAccountId && to === input.fromAccountId);
-      if (!samePair) continue;
+        Boolean(input.fromAccountId && input.toAccountId) &&
+        ((from === input.fromAccountId && to === input.toAccountId) ||
+          (from === input.toAccountId && to === input.fromAccountId));
+      const sideMatch =
+        !samePair &&
+        Boolean(input.fallbackAccountId) &&
+        ((input.fallbackDirection === 'INCOME' && to === input.fallbackAccountId) ||
+          (input.fallbackDirection === 'EXPENSE' && from === input.fallbackAccountId));
+      if (!samePair && !sideMatch) continue;
       const existingOrigin =
         typeof meta.packageName === 'string'
           ? meta.packageName
@@ -656,14 +718,86 @@ export class IngestionService {
             : null;
       // Same app sending a second notification is a new transfer event; only
       // merge the opposite-side notification/email for the same movement.
+      // Exception: duplicate incoming push notifications for the same incoming
+      // transfer (same app, same nominal, within a short burst) should collapse.
       if (existingOrigin && input.sourceOrigin && existingOrigin === input.sourceOrigin) {
-        if (!row.sourceReference || !input.sourceReference || row.sourceReference !== input.sourceReference) {
-          continue;
-        }
+        const sameReference =
+          Boolean(row.sourceReference) &&
+          Boolean(input.sourceReference) &&
+          row.sourceReference === input.sourceReference;
+        const incomingBurst =
+          input.direction === 'INCOME' &&
+          Math.abs(row.occurredAt.getTime() - input.occurredAt.getTime()) <= 15 * 60_000;
+        if (!sameReference && !incomingBurst) continue;
       }
       return row;
     }
     return null;
+  }
+
+  /**
+   * Folds already-created PENDING_REVIEW income/expense rows for the other side
+   * of a freshly detected transfer into the transfer draft, moving their
+   * ingestion events over as MERGED and voiding the duplicates.
+   */
+  private async absorbPendingTransferDuplicates(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    draft: Transaction,
+    input: {
+      toAccountId: string;
+      fromAccountId: string;
+      amountMinor: bigint;
+      occurredAt: Date;
+    },
+  ): Promise<void> {
+    const hours = this.config.get<number>('ingestion.crossSourceWindowHours') ?? 24;
+    const windowMs = hours * 3_600_000;
+    const candidates = await tx.transaction.findMany({
+      where: {
+        userId,
+        id: { not: draft.id },
+        status: TransactionStatus.PENDING_REVIEW,
+        amountMinor: input.amountMinor,
+        OR: [
+          { accountId: input.toAccountId, type: TransactionType.INCOME },
+          { accountId: input.fromAccountId, type: TransactionType.EXPENSE },
+        ],
+        occurredAt: {
+          gte: new Date(input.occurredAt.getTime() - windowMs),
+          lte: new Date(input.occurredAt.getTime() + windowMs),
+        },
+      },
+    });
+    for (const candidate of candidates) {
+      const meta = (candidate.extractionMetadata ?? {}) as Record<string, unknown>;
+      if (meta.directionHint === 'TRANSFER') continue;
+      await tx.transaction.update({
+        where: { id: candidate.id },
+        data: { status: TransactionStatus.VOIDED, voidedAt: new Date() },
+      });
+      await tx.ingestionEvent.updateMany({
+        where: { userId, transactionId: candidate.id },
+        data: {
+          transactionId: draft.id,
+          processingStatus: IngestionStatus.MERGED,
+          errorCode: null,
+        },
+      });
+      await this.ledger.writeTransactionAudit(
+        tx,
+        userId,
+        draft.id,
+        TransactionAuditAction.SOURCE_MERGED,
+        null,
+        {
+          absorbedTransactionId: candidate.id,
+          absorbedType: candidate.type,
+          accountId: candidate.accountId,
+          amountMinor: candidate.amountMinor.toString(),
+        },
+      );
+    }
   }
 
   private async mergeEventIntoTransaction(
@@ -852,9 +986,11 @@ export class IngestionService {
   ) {
     return {
       id: row.id,
+      code: row.code,
       accountId: row.accountId,
       type: row.type,
       amountMinor: row.amountMinor,
+      adminFeeMinor: row.adminFeeMinor,
       currency: row.currency,
       occurredAt: row.occurredAt,
       description: row.description,

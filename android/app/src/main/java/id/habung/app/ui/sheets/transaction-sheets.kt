@@ -22,6 +22,15 @@ object TransactionSheets {
     private data class Acct(val id: String, val name: String, val label: String, val type: String)
     private data class Cat(val id: String, val name: String, val icon: String)
 
+    private data class ChooserOption(
+        val kind: String,
+        val title: String,
+        val subtitle: String,
+        val iconRes: Int,
+        val tileBg: Int,
+        val tint: Int,
+    )
+
     fun showChooser(host: MainActivity) {
         val k = host.kit
         val sheet = k.bottomSheet()
@@ -32,25 +41,26 @@ object TransactionSheets {
             k.text("Pilih jenis transaksi yang ingin dicatat.", 13f, k.MUTED),
             k.lp(MATCH, WRAP, mt = 4, mb = 16),
         )
-        val card = k.card(20f, k.WHITE, 0, 4)
+        val card = k.card(20f, k.WHITE, 0, 4, k.LINE)
         val options = listOf(
-            Triple("EXPENSE", "Catat pengeluaran", "Catat pembelian atau tagihan.") to R.drawable.ic_arrow_dn,
-            Triple("INCOME", "Catat pemasukan", "Tambahkan uang yang masuk ke akun.") to R.drawable.ic_arrow_up,
-            Triple("TRANSFER", "Transfer antar akun", "Pindahkan uang tanpa mengubah total saldo.") to R.drawable.ic_swap,
+            ChooserOption("EXPENSE", "Catat pengeluaran", "Catat pembelian atau tagihan.", R.drawable.ic_arrow_up, k.TILE_AMBER, k.WARN_DARK),
+            ChooserOption("INCOME", "Catat pemasukan", "Tambahkan uang yang masuk ke akun.", R.drawable.ic_arrow_dn, k.TILE_TEAL, k.PRIMARY),
+            ChooserOption("TRANSFER", "Transfer antar akun", "Pindahkan uang tanpa mengubah total saldo.", R.drawable.ic_swap, k.TILE_BLUE, k.BLUE),
         )
-        options.forEachIndexed { index, (opt, iconRes) ->
+        options.forEachIndexed { index, opt ->
             val row = k.row()
-            row.setPadding(k.dp(16), k.dp(14), k.dp(14), k.dp(14))
+            row.background = k.rect(k.WHITE, 0f, ripple = true)
+            row.setPadding(k.dp(16), k.dp(14), k.dp(12), k.dp(14))
             row.isClickable = true
-            row.addView(k.iconTile(iconRes, k.SOFT, k.PRIMARY, 44, 14f, 22), k.lp(k.dp(44), k.dp(44), mr = 12))
+            row.addView(k.iconTile(opt.iconRes, opt.tileBg, opt.tint, 44, 14f, 22), k.lp(k.dp(44), k.dp(44), mr = 12))
             val col = k.column()
-            col.addView(k.text(opt.second, 15f, k.INK, "bold"))
-            col.addView(k.text(opt.third, 12f, k.MUTED), k.lp(MATCH, WRAP, mt = 2))
-            row.addView(col, k.lp(0, WRAP, 1f))
-            row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
+            col.addView(k.text(opt.title, 15f, k.INK, "bold"))
+            col.addView(k.text(opt.subtitle, 12f, k.MUTED, lineMult = 1.25f), k.lp(MATCH, WRAP, mt = 2))
+            row.addView(col, k.lp(0, WRAP, 1f, mr = 6))
+            row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18)))
             row.setOnClickListener {
                 sheet.dismiss()
-                showForm(host, opt.first)
+                showForm(host, opt.kind)
             }
             card.addView(row, k.lp(MATCH, WRAP))
             if (index != options.lastIndex) {
@@ -80,7 +90,7 @@ object TransactionSheets {
             isIncome -> "Tambahkan uang yang masuk ke salah satu akun."
             else -> "Catat pembelian atau tagihan dari akunmu."
         }
-        content.addView(k.text(title, 23f, k.INK, "bold"), k.lp(MATCH, WRAP))
+        content.addView(k.text(title, 22f, k.INK, "bold"), k.lp(MATCH, WRAP))
         content.addView(k.text(subtitle, 13f, k.MUTED), k.lp(MATCH, WRAP, mt = 4, mb = 14))
 
         val amountBox = k.amountField(big = true)
@@ -102,6 +112,18 @@ object TransactionSheets {
             content.addView(toPicker.root, k.lp(MATCH, WRAP, mb = 10))
         }
 
+        var adminFeeValue = 0L
+        val feeBox = if (isTransfer) {
+            content.addView(k.fieldLabel("Biaya admin", trailing = "Opsional"), k.lp(MATCH, WRAP, mb = 6))
+            val box = k.groupedAmountField(0L, onText = { adminFeeValue = it })
+            content.addView(box.root, k.lp(MATCH, WRAP, mb = 4))
+            content.addView(
+                k.text("Biaya admin mengurangi saldo akun asal dan tidak menambah saldo tujuan.", 11.5f, k.MUTED, lineMult = 1.3f),
+                k.lp(MATCH, WRAP, mb = 10),
+            )
+            box
+        } else null
+
         val catPicker = if (isTransfer) null else k.picker("Pilih kategori", "Pilih kategori")
         if (catPicker != null) {
             content.addView(k.fieldLabel("Kategori"), k.lp(MATCH, WRAP, mb = 6))
@@ -109,8 +131,17 @@ object TransactionSheets {
         }
 
         val dateField = k.dateField(LocalDate.now())
-        content.addView(k.fieldLabel("Tanggal"), k.lp(MATCH, WRAP, mb = 6))
-        content.addView(dateField.root, k.lp(MATCH, WRAP, mb = 10))
+        val timeField = k.timeField()
+        val dateTimeRow = k.row(Gravity.TOP)
+        val dateCol = k.column()
+        dateCol.addView(k.fieldLabel("Tanggal"), k.lp(MATCH, WRAP, mb = 6))
+        dateCol.addView(dateField.root, MATCH, WRAP)
+        val timeCol = k.column()
+        timeCol.addView(k.fieldLabel("Waktu"), k.lp(MATCH, WRAP, mb = 6))
+        timeCol.addView(timeField.root, MATCH, WRAP)
+        dateTimeRow.addView(dateCol, k.lp(0, WRAP, 1f, mr = 6))
+        dateTimeRow.addView(timeCol, k.lp(0, WRAP, 1f, ml = 6))
+        content.addView(dateTimeRow, k.lp(MATCH, WRAP, mb = 12))
 
         val noteField = k.field(if (isTransfer) "Contoh: Isi saldo GoPay" else if (isIncome) "Contoh: Gaji freelance" else "Contoh: Makan siang")
         content.addView(k.fieldLabel("Catatan (opsional)"), k.lp(MATCH, WRAP, mb = 6))
@@ -252,9 +283,11 @@ object TransactionSheets {
                 }
             }
             saving = true
+            hint.setTextColor(k.MUTED)
+            hint.text = ""
             updateSaveState()
             val note = noteField.text
-            val occurredAt = Ui.isoForDate(dateField.date)
+            val occurredAt = Ui.isoForDateTime(dateField.date, timeField.time)
             val body = JSONObject()
             val method = "POST"
             val path: String
@@ -264,6 +297,7 @@ object TransactionSheets {
                 body.put("toAccountId", toPicker?.selectedKey)
                 body.put("amountMinor", amount)
                 body.put("occurredAt", occurredAt)
+                body.put("adminFeeMinor", adminFeeValue)
                 if (note.isNotBlank()) body.put("description", note) else body.put("description", "Transfer")
             } else {
                 path = "/transactions"

@@ -4,7 +4,6 @@ import id.habung.app.ui.common.add
 import id.habung.app.ui.common.addView
 import id.habung.app.ui.common.addSpace
 
-import android.app.DatePickerDialog
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -182,28 +181,9 @@ class SavingsTargetFormPage : BasePageFragment() {
         col.addView(k.fieldLabel("Nominal target", "Opsional"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
         col.addView(amountField.root, k.lp(MATCH, WRAP))
 
-        val dateText = k.text("", 14f, k.INK, "regular")
-        val dateBox = k.row(Gravity.CENTER_VERTICAL, k.WHITE, 16, 0, 14f)
-        dateBox.background = k.rect(k.WHITE, 14f, k.LINE, 1f)
-        dateBox.minimumHeight = k.dp(50)
-        dateBox.isClickable = true
-        dateText.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
-        dateBox.addView(dateText)
-        dateBox.addView(k.icon(R.drawable.ic_calendar, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
-        fun renderDate() { dateText.text = Ui.formatDateFull(targetDate) }
-        renderDate()
-        dateBox.setOnClickListener {
-            DatePickerDialog(
-                k.ctx,
-                { _, y, m, d ->
-                    targetDate = LocalDate.of(y, m + 1, d)
-                    renderDate()
-                },
-                targetDate.year, targetDate.monthValue - 1, targetDate.dayOfMonth,
-            ).show()
-        }
+        val deadlineField = k.dateField(targetDate) { picked -> targetDate = picked }
         col.addView(k.fieldLabel("Tenggat waktu", "Opsional"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
-        col.addView(dateBox, k.lp(MATCH, WRAP))
+        col.addView(deadlineField.root, k.lp(MATCH, WRAP))
 
         col.addView(k.label("PILIH IKON", k.PRIMARY, 11f), k.lp(MATCH, WRAP, mt = 18, mb = 8))
         val iconRow = k.row()

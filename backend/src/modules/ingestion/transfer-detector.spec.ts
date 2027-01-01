@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractFinancialValue } from './parser/extract';
 import { detectInternalTransfer } from './transfer-detector';
 
 const gopay = {
@@ -71,5 +72,56 @@ describe('internal transfer detection', () => {
     });
     expect(result?.fromAccount.id).toBe('jago');
     expect(result?.toAccount.id).toBe('gopay');
+  });
+});
+
+describe('revision 2 realistic GoPay/Jago wordings', () => {
+  it('detects Jago sending to GoPay using Indonesian transfer verbs', () => {
+    for (const text of [
+      'Kamu mengirim Rp100.000 ke GoPay berhasil',
+      'Transfer Rp100.000 ke GoPay berhasil. Saldo Jago Rp500.000',
+      'Rp100.000 telah dikirim ke GoPay',
+      'Kamu berhasil transfer Rp100.000 ke GO-PAY',
+    ]) {
+      const result = detectInternalTransfer({
+        text,
+        direction: 'EXPENSE',
+        sourceAccount: jago,
+        accounts,
+      });
+      expect(result, text).not.toBeNull();
+      expect(result?.fromAccount.id).toBe('jago');
+      expect(result?.toAccount.id).toBe('gopay');
+    }
+  });
+
+  it('detects GoPay incoming from Jago even with bank prefix', () => {
+    for (const text of [
+      'Dana masuk Rp100.000 dari Bank Jago ke GoPay kamu',
+      'Kamu menerima Rp100.000 dari Jago. Saldo GoPay Rp500.000',
+      'Transfer masuk Rp100.000 dari bank jago',
+    ]) {
+      const result = detectInternalTransfer({
+        text,
+        direction: 'INCOME',
+        sourceAccount: gopay,
+        accounts,
+      });
+      expect(result, text).not.toBeNull();
+      expect(result?.fromAccount.id).toBe('jago');
+      expect(result?.toAccount.id).toBe('gopay');
+    }
+  });
+
+  it('extracts Jago outgoing and GoPay incoming direction from realistic notifications', () => {
+    expect(
+      extractFinancialValue('Transfer Rp100.000 ke GoPay berhasil').direction,
+    ).toBe('EXPENSE');
+    expect(
+      extractFinancialValue('Dana masuk Rp100.000 dari Bank Jago').direction,
+    ).toBe('INCOME');
+    expect(
+      extractFinancialValue('Kamu menerima transfer Rp100.000 dari Jago').direction,
+    ).toBe('INCOME');
   });
 });
