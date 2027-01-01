@@ -31,47 +31,17 @@ const KEYWORDS: Array<{ type: CategoryType; category: string; pattern: RegExp }>
   {
     type: CategoryType.EXPENSE,
     category: 'Tagihan & Utilitas',
-    pattern: /\b(listrik|pln|pdam|air|internet|wifi|pulsa|telkom|tagihan|bpjs|gas)\b/i,
+    pattern: /\b(listrik|pln|pdam|air|internet|wifi|pulsa|telkom|tagihan|bpjs|gas|langganan|subscription|netflix|spotify)\b/i,
   },
   {
     type: CategoryType.EXPENSE,
     category: 'Belanja',
-    pattern: /\b(belanja|toko|market|minimarket|indomaret|alfamart|shopee|tokopedia|lazada|beli|baju|sepatu)\b/i,
-  },
-  {
-    type: CategoryType.EXPENSE,
-    category: 'Hiburan',
-    pattern: /\b(nonton|bioskop|film|netflix|spotify|game|hiburan|langganan|subscription)\b/i,
-  },
-  {
-    type: CategoryType.EXPENSE,
-    category: 'Kesehatan',
-    pattern: /\b(obat|apotek|dokter|rumah sakit|klinik|kesehatan|vitamin)\b/i,
-  },
-  {
-    type: CategoryType.EXPENSE,
-    category: 'Pendidikan',
-    pattern: /\b(kursus|kuliah|sekolah|buku|pendidikan|spp|ujian)\b/i,
-  },
-  {
-    type: CategoryType.EXPENSE,
-    category: 'Rumah',
-    pattern: /\b(sewa|kos|kontrakan|perbaikan|perabot|rumah|furniture)\b/i,
+    pattern: /\b(belanja|toko|market|minimarket|indomaret|alfamart|shopee|tokopedia|lazada|beli|baju|sepatu|obat|apotek|dokter|klinik|buku|sewa|perabot)\b/i,
   },
   {
     type: CategoryType.INCOME,
     category: 'Gaji',
     pattern: /\b(gaji|salary|payroll|upah)\b/i,
-  },
-  {
-    type: CategoryType.INCOME,
-    category: 'Freelance',
-    pattern: /\b(freelance|proyek|project|klien|client)\b/i,
-  },
-  {
-    type: CategoryType.INCOME,
-    category: 'Investasi',
-    pattern: /\b(dividen|bunga|imbal\s*hasil|kupon|coupon)\b/i,
   },
 ];
 

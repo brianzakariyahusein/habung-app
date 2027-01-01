@@ -46,6 +46,11 @@ export class PaymentRoutinesController {
     return this.routinesService.overview(user.id);
   }
 
+  @Get(':id/overview')
+  detailOverview(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.routinesService.detailOverview(user.id, id);
+  }
+
   @Get('preferences')
   getPreferences(@CurrentUser() user: AuthenticatedUser) {
     return this.routinesService.getPreferences(user.id);

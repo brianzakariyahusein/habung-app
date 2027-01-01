@@ -20,6 +20,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.Build
 import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
@@ -1045,6 +1046,11 @@ class Kit(val ctx: Context) {
             setDimAmount(0.45f)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            // Keep the gesture bar area transparent behind bottom sheets too.
+            navigationBarColor = Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                isNavigationBarContrastEnforced = false
+            }
         }
         if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
         return Sheet(dialog, content, scroll)

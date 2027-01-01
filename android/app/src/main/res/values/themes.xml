@@ -8,6 +8,7 @@
         <item name="android:textColorPrimary">@color/habung_text_primary</item>
         <item name="android:textColorSecondary">@color/habung_text_secondary</item>
         <item name="android:statusBarColor">@color/habung_primary_dark</item>
-        <item name="android:navigationBarColor">@color/habung_surface</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

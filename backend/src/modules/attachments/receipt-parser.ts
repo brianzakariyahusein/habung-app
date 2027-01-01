@@ -20,11 +20,9 @@ export interface ReceiptExtraction {
 
 const CATEGORY_HINTS: Array<{ name: string; pattern: RegExp }> = [
   { name: 'Makan & Minum', pattern: /\b(resto|restoran|warung|kafe|cafe|kopi|coffee|bakery|makan|minum|nasi|ayam|bakso|mie)\b/i },
-  { name: 'Belanja', pattern: /\b(minimarket|supermarket|indomaret|alfamart|market|toko|belanja|store)\b/i },
+  { name: 'Belanja', pattern: /\b(minimarket|supermarket|indomaret|alfamart|market|toko|belanja|store|apotek|apotik|klinik|obat|dokter)\b/i },
   { name: 'Transportasi', pattern: /\b(bensin|bbm|pertalite|pertamax|parkir|tol|taksi|ojek|transport)\b/i },
-  { name: 'Kesehatan', pattern: /\b(apotek|apotik|klinik|rumah sakit|obat|dokter)\b/i },
-  { name: 'Tagihan & Utilitas', pattern: /\b(listrik|pln|pdam|internet|wifi|pulsa|tagihan)\b/i },
-  { name: 'Hiburan', pattern: /\b(bioskop|cinema|netflix|spotify|hiburan|game)\b/i },
+  { name: 'Tagihan & Utilitas', pattern: /\b(listrik|pln|pdam|internet|wifi|pulsa|tagihan|netflix|spotify)\b/i },
 ];
 
 export function extractReceipt(text: string): ReceiptExtraction {

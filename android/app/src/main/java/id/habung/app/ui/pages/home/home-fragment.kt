@@ -16,6 +16,8 @@ import id.habung.app.ui.common.BasePageFragment
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.Icons
 import id.habung.app.ui.common.MATCH
+import id.habung.app.ui.common.PendingReviewUi
+import id.habung.app.ui.common.ReviewBundle
 import id.habung.app.ui.common.RingDecorView
 import id.habung.app.ui.common.TxFormat
 import id.habung.app.ui.common.Ui
@@ -36,12 +38,16 @@ import org.json.JSONObject
 class HomeFragment : BasePageFragment() {
     private var lastJson: JSONObject? = null
     private var loadingNow = false
+    private var pendingBundle: ReviewBundle? = null
+    private var pendingSlot: LinearLayout? = null
+    private var pendingSerial = 0
 
     override fun chrome(): Chrome = Chrome.MAIN
     override fun navTab(): String = "home"
     override fun buildView(root: android.widget.FrameLayout) {}
 
     override fun reload() {
+        loadPendingReview()
         val cached = lastJson
         if (cached == null) {
             attachRoot(k.scroll(loadingView(), 150, 16, 12))
@@ -62,6 +68,49 @@ class HomeFragment : BasePageFragment() {
             } else {
                 k.toast("Gagal memperbarui: " + apiError(result))
             }
+        }
+    }
+
+    private fun loadPendingReview() {
+        val serial = ++pendingSerial
+        apiGet("/transactions/review", emptyMap(), useCache = false) { res ->
+            if (serial != pendingSerial) return@apiGet
+            pendingBundle = if (res.ok) PendingReviewUi.parseBundle(res) else pendingBundle
+            renderPendingIntoSlot()
+        }
+    }
+
+    private fun renderPendingIntoSlot() {
+        val slot = pendingSlot ?: return
+        slot.removeAllViews()
+        val bundle = pendingBundle ?: return
+        if (bundle.items.isEmpty()) return
+        slot.addView(k.spacer(18) as View)
+        val header = k.row(Gravity.CENTER_VERTICAL)
+        header.addView(k.text("Perlu ditinjau", 19f, k.INK, "bold"), 0, WRAP, 1f)
+        val countBadge = k.text("${bundle.items.size}", 11f, k.PRIMARY, "bold")
+        countBadge.setPadding(k.dp(8), k.dp(3), k.dp(8), k.dp(3))
+        countBadge.background = k.shape(k.SOFT_STRONG, 8f)
+        header.addView(countBadge, k.lp(WRAP, WRAP, mr = 8))
+        val seeAll = k.text("Lihat semua ›", 13f, k.PRIMARY, "semi")
+        seeAll.setPadding(k.dp(6), k.dp(4), 0, k.dp(4))
+        seeAll.isClickable = true
+        seeAll.setOnClickListener {
+            host.activityInitialTab = "review"
+            host.showTab("activity")
+        }
+        header.addView(seeAll)
+        slot.addView(header, MATCH, WRAP)
+        slot.addView(
+            k.text("Konfirmasi pembayaran & transaksi baru dari notifikasi atau email.", 12f, k.MUTED, lineMult = 1.3f),
+            k.lp(MATCH, WRAP, mt = 4),
+        )
+
+        bundle.items.take(3).forEachIndexed { idx, tx ->
+            slot.addView(
+                PendingReviewUi.compactCard(host, tx, bundle.accounts, bundle.categories),
+                k.lp(MATCH, WRAP, mt = 10),
+            )
         }
     }
 
@@ -174,6 +223,12 @@ class HomeFragment : BasePageFragment() {
             }
             col.addView(dots, k.lp(WRAP, WRAP, mt = 4, ml = 2))
         }
+
+        // ----- Perlu ditinjau (di bawah Dompet saya) -----
+        val pendingHolder = k.column()
+        pendingSlot = pendingHolder
+        col.addView(pendingHolder, MATCH, WRAP)
+        renderPendingIntoSlot()
 
         // ----- Anggaran bulan ini -----
         col.addView(k.spacer(18) as View)
@@ -359,7 +414,13 @@ class HomeFragment : BasePageFragment() {
         val title = Ui.optString(tx, "description").ifBlank { Ui.optString(cat, "name").orEmpty().ifBlank { "Transaksi" } }
         col.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1), MATCH, WRAP)
         val catName = Ui.optString(cat, "name").orEmpty().ifBlank { null }
-        val sub = TxFormat.subtitle(type, Ui.optString(acc, "name"), catName)
+        val counterpartName = Ui.optString(tx.optJSONObject("transferCounterpart"), "name")
+        val sub = if (counterpartName.isNotBlank() && type.uppercase().startsWith("TRANSFER")) {
+            val own = Ui.optString(acc, "name")
+            if (type.uppercase() == "TRANSFER_OUT") "$own → $counterpartName" else "$counterpartName → $own"
+        } else {
+            TxFormat.subtitle(type, Ui.optString(acc, "name"), catName)
+        }
         col.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
         row.addView(col, k.lp(0, WRAP, 1f))
         val amount = tx.optLong("amountMinor", 0L)

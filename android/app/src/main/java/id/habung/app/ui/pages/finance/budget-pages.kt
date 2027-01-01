@@ -156,8 +156,11 @@ class BudgetPage : BasePageFragment() {
                 k.endAmount(if (sisa >= 0) "Sisa ${Ui.idr(sisa)}" else "Lewat ${Ui.idr(-sisa)}", 11.5f, if (sisa >= 0) k.PRIMARY else k.RED, 8),
             )
             card.addView(bottom, MATCH, WRAP)
-            card.isClickable = true
-            card.setOnClickListener { showBudgetActions(item, name) }
+            val budgetId = Ui.optString(item, "budgetId").ifBlank { Ui.optString(item, "id") }
+            if (budgetId.isNotBlank()) {
+                card.isClickable = true
+                card.setOnClickListener { host.open(BudgetDetailPage.newInstance(budgetId)) }
+            }
             col.addView(card, k.lp(MATCH, WRAP, mb = 12))
         }
 

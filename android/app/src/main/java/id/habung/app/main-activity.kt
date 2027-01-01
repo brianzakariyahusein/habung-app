@@ -1,7 +1,9 @@
 package id.habung.app
 
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -48,8 +50,8 @@ import org.json.JSONObject
 
 /**
  * Single-activity host: owns the floating shell (top bar, page container,
- * bottom nav, Chat AI pill), the fragment back stack, chrome modes, system
- * bars, session logout and the shared CSV export helper.
+ * bottom nav), the fragment back stack, chrome modes, system bars, session
+ * logout and the shared CSV export helper.
  */
 class MainActivity : AppCompatActivity() {
     lateinit var session: SessionStore
@@ -73,14 +75,18 @@ class MainActivity : AppCompatActivity() {
     var warnedBudgetThisSession: Boolean = false
     /** True while the shell (top bar / bottom nav) is shown; drives system-bar inset padding. */
     private var shellMode: Boolean = false
-    /** True when the visible page's chrome allows the Chat AI pill (MAIN / SUB_NAV pages). */
-    private var chatFabAllowed: Boolean = false
-    /** True once the visible page has been scrolled past the reveal threshold. */
-    private var chatFabRevealed: Boolean = false
     /** True while the bottom-nav (+) radial quick menu is open. */
     private var navMenuOpen: Boolean = false
-    /** Full-screen overlay (scrim + radial actions + AI button) drawn above the shell when open. */
+    /** Full-screen overlay (scrim + radial actions) drawn above the shell when open. */
     private var navMenuOverlay: FrameLayout? = null
+    /** Action buttons currently fanned out, used to animate them back into (+). */
+    private var navMenuActions: List<Triple<View, Float, Float>> = emptyList()
+    /** Center AI button shown in the (+) slot while the menu is open. */
+    private var navMenuCenter: View? = null
+    /** Guards menu close animation callbacks against a quick reopen. */
+    private var navMenuSerial: Int = 0
+    /** Timestamp of the last automatic capture/sync refresh so foreground resumes stay light. */
+    private var lastCaptureRefreshAt: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,10 +94,15 @@ class MainActivity : AppCompatActivity() {
         session = app.sessionStore
         api = app.apiClient
 
+        // Draw edge-to-edge with a transparent navigation bar so the system gesture bar has no
+        // separate coloured background; the shell handles its own system-bar/IME insets.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        // targetSdk 35+ draws edge-to-edge: inset the shell below the status bar and above the
-        // navigation bar / keyboard. Auth + splash screens handle their own insets in XML.
+        // Inset the shell below the status bar and above the navigation bar / keyboard.
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             if (shellMode) {
                 val bars = insets.getInsets(
@@ -108,10 +119,8 @@ class MainActivity : AppCompatActivity() {
         binding.bottomNav.onTabSelected = { tab ->
             if (tab == "add") openNavMenu() else showTab(tab)
         }
-        binding.chatFab.setOnClickListener { openChat() }
         setupNavMenu()
         supportFragmentManager.addOnBackStackChangedListener {
-            resetChatFabReveal()
             refreshChrome()
         }
 
@@ -149,6 +158,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!session.isLoggedIn()) return
+        val now = System.currentTimeMillis()
+        if (now - lastCaptureRefreshAt > CAPTURE_REFRESH_INTERVAL_MS) {
+            lastCaptureRefreshAt = now
+            NotificationSourceSyncScheduler.enqueue(this)
+            NotificationFlushScheduler.enqueue(this)
+            GmailSyncScheduler.syncImmediate(this)
+            refreshUnread()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_TAB, currentTab)
@@ -180,11 +202,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hideShell() {
-        closeNavMenu()
+        closeNavMenu(animated = false)
         binding.topBar.visibility = View.GONE
         binding.bottomNav.visibility = View.GONE
-        chatFabAllowed = false
-        resetChatFabReveal()
         binding.bottomNav.setActiveTab("")
         shellMode = false
         ViewCompat.requestApplyInsets(binding.root)
@@ -206,9 +226,10 @@ class MainActivity : AppCompatActivity() {
         applyShellSystemBars()
         currentTab = "home"
         showTab("home")
+        lastCaptureRefreshAt = System.currentTimeMillis()
         NotificationSourceSyncScheduler.enqueue(this)
         NotificationFlushScheduler.enqueue(this)
-        GmailSyncScheduler.enqueue(this)
+        GmailSyncScheduler.syncImmediate(this)
         refreshUnread()
         if (coldStart) applyPreferredHome()
     }
@@ -250,7 +271,6 @@ class MainActivity : AppCompatActivity() {
         setSystemBars(R.color.hb_bg, R.color.hb_bg, lightStatusIcons = true, lightNavigationIcons = true)
     }
 
-    @Suppress("DEPRECATION")
     private fun setSystemBars(
         statusBar: Int,
         navigationBar: Int,
@@ -258,7 +278,12 @@ class MainActivity : AppCompatActivity() {
         lightNavigationIcons: Boolean,
     ) {
         window.statusBarColor = ContextCompat.getColor(this, statusBar)
-        window.navigationBarColor = ContextCompat.getColor(this, navigationBar)
+        // Always keep the gesture/navigation bar transparent (no coloured strip behind it).
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = lightStatusIcons
         controller.isAppearanceLightNavigationBars = lightNavigationIcons
@@ -340,65 +365,9 @@ class MainActivity : AppCompatActivity() {
         val chrome = (fragment as? ChromeAware)?.chrome() ?: Chrome.MAIN
         binding.topBar.visibility = if (chrome.topBar) View.VISIBLE else View.GONE
         binding.bottomNav.visibility = if (chrome.bottomNav) View.VISIBLE else View.GONE
-        // Every page starts at the top, so the Chat AI pill stays hidden until it is scrolled.
-        chatFabAllowed = chrome.chatFab
-        resetChatFabReveal()
         val navTab = (fragment as? ChromeAware)?.navTab() ?: currentTab
         binding.bottomNav.setActiveTab(navTab)
-        if (chrome.topBar || chrome.bottomNav || chrome.chatFab) applyShellSystemBars()
-    }
-
-    /**
-     * Called by the current page's scroll container. The Chat AI pill is only revealed after the
-     * page has been scrolled down past the reveal threshold, and hides again at the top.
-     */
-    fun onPageScrollChanged(scrolled: Boolean) {
-        if (!session.isLoggedIn() || scrolled == chatFabRevealed) return
-        chatFabRevealed = scrolled
-        applyChatFabVisibility()
-    }
-
-    /** Resets the scroll-reveal state whenever a page (re)starts at the top. */
-    fun resetChatFabReveal() {
-        if (!chatFabRevealed && binding.chatFab.visibility == View.GONE) return
-        chatFabRevealed = false
-        binding.chatFab.animate().cancel()
-        binding.chatFab.visibility = View.GONE
-        binding.chatFab.alpha = 1f
-        binding.chatFab.translationY = 0f
-    }
-
-    private fun applyChatFabVisibility() {
-        val show = session.isLoggedIn() && chatFabAllowed && chatFabRevealed
-        val fab = binding.chatFab
-        fab.animate().cancel()
-        if (show) {
-            if (fab.visibility == View.VISIBLE) {
-                fab.alpha = 1f
-                fab.translationY = 0f
-                return
-            }
-            fab.alpha = 0f
-            fab.translationY = kit.dpf(14f)
-            fab.visibility = View.VISIBLE
-            fab.animate().alpha(1f).translationY(0f).setDuration(180L).start()
-        } else {
-            if (fab.visibility != View.VISIBLE) {
-                fab.visibility = View.GONE
-                fab.alpha = 1f
-                fab.translationY = 0f
-                return
-            }
-            fab.animate().alpha(0f).translationY(kit.dpf(14f)).setDuration(140L)
-                .withEndAction {
-                    if (!(session.isLoggedIn() && chatFabAllowed && chatFabRevealed)) {
-                        fab.visibility = View.GONE
-                        fab.alpha = 1f
-                        fab.translationY = 0f
-                    }
-                }
-                .start()
-        }
+        if (chrome.topBar || chrome.bottomNav) applyShellSystemBars()
     }
 
     // ---------------- bottom-nav (+) radial quick menu ----------------
@@ -442,10 +411,13 @@ class MainActivity : AppCompatActivity() {
         val cx = contentW / 2f
         // Center of the (+) circle: bottom margin 12dp + nav height 75dp - half of the 46dp button.
         val cy = contentH - k.dpf(NAV_ADD_CENTER_FROM_BOTTOM_DP)
+        val serial = ++navMenuSerial
 
+        overlay.animate().cancel()
         overlay.removeAllViews()
         overlay.alpha = 0f
         overlay.visibility = View.VISIBLE
+        overlay.isClickable = true
         overlay.animate().alpha(1f).setDuration(160L).start()
 
         // Three buttons sit 65dp from the (+) center at 0° / ±60°, as in the Figma spec.
@@ -514,17 +486,60 @@ class MainActivity : AppCompatActivity() {
                 .setDuration(220L)
                 .start()
         }
+        navMenuActions = animated.map { (view, offset) -> Triple(view, offset.first, offset.second) }
+        navMenuCenter = ai
         navMenuOpen = true
+        if (serial != navMenuSerial) return
     }
 
-    private fun closeNavMenu() {
+    private fun closeNavMenu(animated: Boolean = true) {
         val overlay = navMenuOverlay ?: return
         if (!navMenuOpen) return
         navMenuOpen = false
+        val serial = navMenuSerial
+        overlay.isClickable = false
         overlay.animate().cancel()
-        overlay.visibility = View.GONE
-        overlay.alpha = 1f
-        overlay.removeAllViews()
+
+        if (!animated || overlay.visibility != View.VISIBLE) {
+            overlay.visibility = View.GONE
+            overlay.alpha = 1f
+            overlay.removeAllViews()
+            overlay.isClickable = true
+            navMenuActions = emptyList()
+            navMenuCenter = null
+            return
+        }
+
+        // Reverse animation: the three round buttons fly back into (+) and shrink/fade out.
+        val actions = navMenuActions
+        actions.forEachIndexed { index, (view, dx, dy) ->
+            view.animate().cancel()
+            view.animate()
+                .translationX(-dx).translationY(-dy)
+                .scaleX(0.5f).scaleY(0.5f).alpha(0f)
+                .setStartDelay((actions.lastIndex - index) * 18L)
+                .setDuration(190L)
+                .start()
+        }
+        navMenuCenter?.let { center ->
+            center.animate().cancel()
+            center.animate().scaleX(0.55f).scaleY(0.55f).alpha(0f).setDuration(150L).start()
+        }
+        overlay.animate()
+            .alpha(0f)
+            .setStartDelay(115L)
+            .setDuration(175L)
+            .withEndAction {
+                if (serial == navMenuSerial && !navMenuOpen) {
+                    overlay.visibility = View.GONE
+                    overlay.alpha = 1f
+                    overlay.removeAllViews()
+                    overlay.isClickable = true
+                    navMenuActions = emptyList()
+                    navMenuCenter = null
+                }
+            }
+            .start()
     }
 
     fun refreshUnread() {
@@ -671,5 +686,6 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_TAB = "current_tab"
         /** Distance of the (+) button center from the bottom of the shell content area (12 + 75 - 23). */
         private const val NAV_ADD_CENTER_FROM_BOTTOM_DP = 64f
+        private const val CAPTURE_REFRESH_INTERVAL_MS = 45_000L
     }
 }

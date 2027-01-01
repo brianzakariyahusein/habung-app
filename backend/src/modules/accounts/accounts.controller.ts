@@ -47,6 +47,22 @@ export class AccountsController {
     return this.accountsService.get(user.id, id);
   }
 
+  /** Account detail + recent account transaction history for the detail page. */
+  @Get(':id/overview')
+  overview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    return this.accountsService.overview(
+      user.id,
+      id,
+      limit ? Number.parseInt(limit, 10) : undefined,
+      cursor,
+    );
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: AuthenticatedUser,

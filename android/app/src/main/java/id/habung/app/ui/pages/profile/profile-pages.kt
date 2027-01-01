@@ -8,12 +8,10 @@ import android.widget.LinearLayout
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import id.habung.app.R
 import id.habung.app.capture.CaptureApiException
-import id.habung.app.capture.CaptureRuntime
 import id.habung.app.capture.GmailSyncScheduler
-import id.habung.app.capture.NotificationSourceAllowlist
-import id.habung.app.capture.NotificationSourceSyncScheduler
 import id.habung.app.ui.common.BasePageFragment
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.MATCH
@@ -690,6 +688,9 @@ class AppSettingsPage : BasePageFragment() {
     private var currentLanguage = "id-ID"
     private var adminSlot: LinearLayout? = null
     private var gmailSub: android.widget.TextView? = null
+    private var notifSub: android.widget.TextView? = null
+    private var gmailConnected = false
+    private var gmailEmail: String? = null
     private var adminLoaded = false
 
     private val homeCodes = listOf("BERANDA", "AKTIVITAS", "KELOLA", "PROFILE")
@@ -705,6 +706,13 @@ class AppSettingsPage : BasePageFragment() {
         loadPrefs()
         loadAdminStatus()
         loadIntegrationStatus()
+        refreshNotificationAccess()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshNotificationAccess()
+        if (built && alive) loadIntegrationStatus()
     }
 
     private fun homeLabel(code: String): String {
@@ -836,21 +844,14 @@ class AppSettingsPage : BasePageFragment() {
         sectionLabel(k, col, "INTEGRASI & NOTIFIKASI")
         val integCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
         val (gSub, _) = profileCardRow(k, integCard, R.drawable.ic_bell, "Email Gmail", "Memuat status…", chevron = true) {
-            connectGmail()
+            onGmailRowClick()
         }
         gmailSub = gSub
         profileDivider(k, integCard)
-        profileCardRow(k, integCard, R.drawable.ic_zap, "Sinkronkan email sekarang", "Ambil transaksi terbaru dari Gmail", chevron = true) {
-            syncGmailNow()
-        }
-        profileDivider(k, integCard)
-        profileCardRow(k, integCard, R.drawable.ic_filter, "Sinkronkan sumber notifikasi", "Perbarui daftar paket & domain email", chevron = true) {
-            syncSources()
-        }
-        profileDivider(k, integCard)
-        profileCardRow(k, integCard, R.drawable.ic_lock, "Izin akses notifikasi", "Izinkan Habung menangkap notifikasi transaksi", chevron = true) {
+        val (nSub, _) = profileCardRow(k, integCard, R.drawable.ic_lock, "Izin akses notifikasi", "Memeriksa izin…", chevron = true) {
             openNotificationAccess()
         }
+        notifSub = nSub
         col.addView(integCard, k.lp(MATCH, WRAP))
 
         val adminHolder = k.column()
@@ -878,29 +879,59 @@ class AppSettingsPage : BasePageFragment() {
     }
 
     private fun loadIntegrationStatus() {
-        apiGet("/integrations") { res ->
+        apiGet("/integrations", emptyMap(), useCache = false) { res ->
             if (!res.ok) {
-                gmailSub?.text = "Gagal memuat status integrasi"
+                if (!gmailConnected) gmailSub?.text = "Gagal memuat status integrasi"
                 return@apiGet
             }
-            var gmailEmail: String? = null
+            var email: String? = null
             var connected = false
             try {
                 val arr = res.jsonObject().optJSONArray("data") ?: JSONArray()
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
                     if (Ui.optString(item, "provider").uppercase() != "GMAIL") continue
-                    gmailEmail = Ui.optString(item, "externalAccountRef").takeIf { it.isNotBlank() && it != "me" }
-                    connected = Ui.optString(item, "status").uppercase() == "CONNECTED"
-                    if (connected) break
+                    val itemEmail = Ui.optString(item, "externalAccountRef").takeIf { it.isNotBlank() && it != "me" }
+                    if (itemEmail != null) email = itemEmail
+                    if (Ui.optString(item, "status").uppercase() == "CONNECTED") {
+                        connected = true
+                        if (itemEmail != null) email = itemEmail
+                        break
+                    }
                 }
             } catch (_: Exception) {
             }
+            gmailConnected = connected
+            gmailEmail = email
             gmailSub?.text = when {
-                connected -> "Terhubung" + (gmailEmail?.let { " · $it" } ?: "") + " · ketuk untuk hubungkan ulang"
-                gmailEmail != null -> "Tidak terhubung · terakhir: $gmailEmail"
+                connected -> "Terhubung" + (email?.let { " · $it" } ?: "")
                 else -> "Belum terhubung · ketuk untuk menghubungkan"
             }
+        }
+    }
+
+    private fun onGmailRowClick() {
+        if (gmailConnected) {
+            val emailLine = gmailEmail?.let { "Akun $it sudah terhubung.\n\n" } ?: "Gmail sudah terhubung.\n\n"
+            k.alert(
+                "Email Gmail",
+                emailLine + "Transaksi baru dari email akan otomatis masuk ke Perlu Ditinjau untuk kamu konfirmasi.",
+            )
+        } else {
+            connectGmail()
+        }
+    }
+
+    private fun refreshNotificationAccess() {
+        val enabled = try {
+            NotificationManagerCompat.getEnabledListenerPackages(k.ctx).contains(k.ctx.packageName)
+        } catch (_: Exception) {
+            false
+        }
+        notifSub?.text = if (enabled) {
+            "Aktif · Habung dapat menangkap notifikasi transaksi"
+        } else {
+            "Belum diizinkan · ketuk untuk mengaktifkan"
         }
     }
 
@@ -925,45 +956,6 @@ class AppSettingsPage : BasePageFragment() {
             } catch (e: Exception) {
                 val code = (e as? CaptureApiException)?.errorCode
                 Ui.post { k.alert("Gagal menghubungkan Gmail", "${code ?: "ERROR"}: ${e.message ?: "unknown"}") }
-            }
-        }
-    }
-
-    private fun syncGmailNow() {
-        Ui.background {
-            try {
-                val summary = CaptureRuntime.api()?.triggerGmailSync()
-                Ui.post {
-                    k.toast("Gmail: ${summary?.ingested ?: 0} transaksi baru dari ${summary?.scannedMessages ?: 0} email.")
-                    host.notifyDataChanged()
-                    loadIntegrationStatus()
-                }
-            } catch (e: Exception) {
-                val code = (e as? CaptureApiException)?.errorCode
-                Ui.post {
-                    val message = if (code == "NOT_FOUND") "Hubungkan Gmail terlebih dahulu." else "${code ?: "ERROR"}: ${e.message ?: "unknown"}"
-                    k.alert("Sinkronisasi Gmail gagal", message)
-                }
-            }
-        }
-    }
-
-    private fun syncSources() {
-        Ui.background {
-            try {
-                val config = CaptureRuntime.api()?.fetchNotificationSources()
-                if (config == null) {
-                    Ui.post { k.alert("Gagal sinkronisasi", "Sesi belum siap. Coba masuk ulang.") }
-                    return@background
-                }
-                NotificationSourceAllowlist(k.ctx).save(config)
-                NotificationSourceSyncScheduler.enqueue(k.ctx)
-                Ui.post {
-                    k.toast("Sumber diperbarui: ${config.packageNames.size} paket, ${config.emailDomains.size} domain email.")
-                }
-            } catch (e: Exception) {
-                val code = (e as? CaptureApiException)?.errorCode
-                Ui.post { k.alert("Gagal sinkronisasi sumber", "${code ?: "ERROR"}: ${e.message ?: "unknown"}") }
             }
         }
     }

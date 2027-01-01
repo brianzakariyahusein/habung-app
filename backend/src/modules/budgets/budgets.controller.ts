@@ -32,6 +32,11 @@ export class BudgetsController {
     return this.budgetsService.getStatus(user.id, selected);
   }
 
+  @Get('budgets/:id/overview')
+  overview(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.budgetsService.overview(user.id, id);
+  }
+
   @Post('budgets')
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateBudgetDto) {
     return this.budgetsService.create(user.id, dto);

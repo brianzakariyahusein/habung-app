@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CategoriesService } from '../categories/categories.service';
 import {
   ConfirmTransactionDto,
+  ConfirmTransferDto,
   CreateTransactionDto,
   UpdateTransactionCategoryDto,
   UpdateTransactionDto,
@@ -128,6 +129,19 @@ export class TransactionsController {
   ) {
     return this.idempotency.run(user.id, key, req.method, req.path, dto, () =>
       this.transactionsService.confirm(user.id, id, dto),
+    );
+  }
+
+  @Post(':id/confirm-transfer')
+  confirmTransfer(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: ConfirmTransferDto,
+    @Headers('idempotency-key') key: string | undefined,
+    @Req() req: Request,
+  ) {
+    return this.idempotency.run(user.id, key, req.method, req.path, dto, () =>
+      this.transactionsService.confirmTransfer(user.id, id, dto),
     );
   }
 

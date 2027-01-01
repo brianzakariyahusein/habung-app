@@ -5,9 +5,14 @@ import {
   AccountStatus,
   AccountType,
   Prisma,
+  TransactionStatus,
 } from '@prisma/client';
 import { INSTITUTION_CATALOG } from '../../common/catalog';
 import { ApiError, Errors } from '../../common/errors';
+import {
+  TRANSACTION_PUBLIC_INCLUDE,
+  presentTransactionRow,
+} from '../../common/utils/transaction-presenter';
 import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateAccountDto, UpdateAccountBalanceDto, UpdateAccountDto } from './dto/accounts.dto';
@@ -31,6 +36,54 @@ export class AccountsService {
   async get(userId: string, id: string) {
     const account = await this.findOwned(userId, id);
     return this.present(account, false);
+  }
+
+  /** Account detail + recent posted transactions in one request. */
+  async overview(userId: string, id: string, limit = 30, cursor?: string) {
+    const account = await this.findOwned(userId, id);
+    const take = Math.min(Math.max(limit || 30, 1), 100);
+    const rows = await this.prisma.transaction.findMany({
+      where: { userId, accountId: id, status: TransactionStatus.POSTED },
+      include: TRANSACTION_PUBLIC_INCLUDE,
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    const hasMore = rows.length > take;
+    const pageRows = hasMore ? rows.slice(0, take) : rows;
+    const groupIds = [
+      ...new Set(pageRows.map((row) => row.transferGroupId).filter((v): v is string => Boolean(v))),
+    ];
+    const counterpartByTx = new Map<string, { id: string; name: string; type: string | null }>();
+    if (groupIds.length > 0) {
+      const siblings = await this.prisma.transaction.findMany({
+        where: { userId, transferGroupId: { in: groupIds }, status: { not: TransactionStatus.VOIDED } },
+        include: { account: { select: { id: true, name: true, type: true } } },
+      });
+      for (const row of pageRows) {
+        if (!row.transferGroupId) continue;
+        const sibling = siblings.find(
+          (candidate) =>
+            candidate.transferGroupId === row.transferGroupId && candidate.id !== row.id,
+        );
+        if (sibling) {
+          counterpartByTx.set(row.id, {
+            id: sibling.account.id,
+            name: sibling.account.name,
+            type: sibling.account.type,
+          });
+        }
+      }
+    }
+    return {
+      account: this.present(account, false),
+      transactions: {
+        data: pageRows.map((row) =>
+          presentTransactionRow(row, row.transferGroupId ? counterpartByTx.get(row.id) ?? null : null),
+        ),
+        page: { nextCursor: hasMore ? pageRows[pageRows.length - 1].id : null },
+      },
+    };
   }
 
   async create(userId: string, dto: CreateAccountDto) {

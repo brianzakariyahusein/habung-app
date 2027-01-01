@@ -16,7 +16,7 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "seed": "tsx prisma/seed.ts",
+    "seed": "tsx --env-file=../.env prisma/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "vitest run src/prisma"
@@ -50,6 +50,6 @@
     "vitest": "^3.1.0"
   },
   "prisma": {
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx --env-file=../.env prisma/seed.ts"
   }
 }

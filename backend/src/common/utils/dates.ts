@@ -279,7 +279,10 @@ export function nextDueDate(
     const anchorDay = anchor.getUTCDate();
     let candidate = anchor;
     let k = 0;
-    while (candidate < target && k < 2400) {
+    // Monthly/yearly routines show the NEXT upcoming occurrence, so landing on
+    // the due date itself rolls forward to the following period (e.g. a monthly
+    // routine starting 31 Dec shows 31 Jan next, not 31 Dec again).
+    while (candidate <= target && k < 2400) {
       k += 1;
       const totalMonths =
         anchor.getUTCFullYear() * 12 + anchor.getUTCMonth() + k;
@@ -296,7 +299,7 @@ export function nextDueDate(
   const anchorDay = anchor.getUTCDate();
   let candidate = anchor;
   let k = 0;
-  while (candidate < target && k < 200) {
+  while (candidate <= target && k < 200) {
     k += 1;
     const year = anchor.getUTCFullYear() + k;
     candidate = new Date(

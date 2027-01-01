@@ -190,6 +190,32 @@ export class ConfirmTransactionDto {
   notes?: string;
 }
 
+export class ConfirmTransferDto {
+  @IsUUID()
+  fromAccountId: string;
+
+  @IsUUID()
+  toAccountId: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MINOR)
+  amountMinor: number;
+
+  @IsISO8601()
+  occurredAt: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}
+
 export class CreateTransferDto {
   @IsUUID()
   fromAccountId: string;

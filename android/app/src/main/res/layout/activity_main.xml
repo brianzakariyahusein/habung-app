@@ -31,40 +31,5 @@
         android:layout_marginEnd="8dp"
         android:layout_marginBottom="12dp" />
 
-    <LinearLayout
-        android:id="@+id/chatFab"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="86dp"
-        android:background="@drawable/bg_chat_fab"
-        android:clickable="true"
-        android:elevation="8dp"
-        android:focusable="true"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:visibility="gone"
-        android:paddingStart="16dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="10dp">
 
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_sparkle"
-            android:tint="@color/hb_ink" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:fontFamily="@font/plus_jakarta_sans_semibold"
-            android:includeFontPadding="false"
-            android:text="@string/action_chat_ai"
-            android:textColor="@color/hb_ink"
-            android:textSize="13sp" />
-    </LinearLayout>
 </FrameLayout>

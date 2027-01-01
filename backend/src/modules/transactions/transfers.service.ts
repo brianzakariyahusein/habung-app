@@ -20,16 +20,20 @@ export class TransfersService {
   ) {}
 
   async create(userId: string, dto: CreateTransferDto) {
+    return this.prisma.$transaction((tx) => this.createInTransaction(tx, userId, dto));
+  }
+
+  /** Creates the paired TRANSFER_OUT/TRANSFER_IN rows inside an existing transaction. */
+  async createInTransaction(tx: Prisma.TransactionClient, userId: string, dto: CreateTransferDto) {
     if (dto.fromAccountId === dto.toAccountId) {
       throw Errors.validation('fromAccountId and toAccountId must be different accounts');
     }
     const occurredAt = new Date(dto.occurredAt);
     if (Number.isNaN(occurredAt.getTime())) throw Errors.validation('occurredAt is not a valid timestamp');
 
-    return this.prisma.$transaction(async (tx) => {
-      // Always lock accounts in a deterministic order to avoid deadlocks.
-      const fromAccount = await this.ledger.lockAccount(tx, userId, dto.fromAccountId, true);
-      const toAccount = await this.ledger.lockAccount(tx, userId, dto.toAccountId, true);
+    // Always lock accounts in a deterministic order to avoid deadlocks.
+    const fromAccount = await this.ledger.lockAccount(tx, userId, dto.fromAccountId, true);
+    const toAccount = await this.ledger.lockAccount(tx, userId, dto.toAccountId, true);
       if (fromAccount.currency !== toAccount.currency) {
         throw Errors.unprocessable('CURRENCY_MISMATCH', 'Transfer accounts must use the same currency');
       }
@@ -91,20 +95,19 @@ export class TransfersService {
         );
       }
 
-      const refreshed = await tx.account.findMany({ where: { id: { in: [fromAccount.id, toAccount.id] } } });
-      return {
-        transferGroupId,
-        fromTransaction: this.present(outTx),
-        toTransaction: this.present(inTx),
-        accounts: refreshed.map((account) => ({
-          id: account.id,
-          name: account.name,
-          type: account.type,
-          currentBalanceMinor: account.currentBalanceMinor,
-          version: account.version,
-        })),
-      };
-    });
+    const refreshed = await tx.account.findMany({ where: { id: { in: [fromAccount.id, toAccount.id] } } });
+    return {
+      transferGroupId,
+      fromTransaction: this.present(outTx),
+      toTransaction: this.present(inTx),
+      accounts: refreshed.map((account) => ({
+        id: account.id,
+        name: account.name,
+        type: account.type,
+        currentBalanceMinor: account.currentBalanceMinor,
+        version: account.version,
+      })),
+    };
   }
 
   private present(row: {

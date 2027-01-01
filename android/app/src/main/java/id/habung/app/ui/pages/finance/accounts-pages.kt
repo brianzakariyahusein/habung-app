@@ -22,14 +22,21 @@ import id.habung.app.ui.common.Icons
 import id.habung.app.ui.common.Kit
 import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.RingDecorView
+import id.habung.app.ui.common.TxFormat
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
+import id.habung.app.ui.pages.activity.TransactionDetailPage
+import id.habung.app.ui.sheets.TransactionSheets
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 /** Wallet card visual used by Tambah kartu, Detail akun and success screens. */
@@ -531,6 +538,7 @@ class AccountDetailPage : BasePageFragment() {
 
     private var accountId: String = ""
     private var lastAccount: JSONObject? = null
+    private var lastTransactions: JSONArray = JSONArray()
     private var loadingNow = false
 
     override fun reload() {
@@ -544,12 +552,16 @@ class AccountDetailPage : BasePageFragment() {
         }
         if (loadingNow) return
         loadingNow = true
-        apiGet("/accounts/$accountId") { res ->
+        apiGet("/accounts/$accountId/overview", mapOf("limit" to "30"), useCache = false) { res ->
             loadingNow = false
             if (res.ok) {
                 try {
-                    lastAccount = res.jsonObject()
-                    render(lastAccount!!)
+                    val root = res.jsonObject()
+                    val account = root.optJSONObject("account") ?: root
+                    val txArr = root.optJSONObject("transactions")?.optJSONArray("data") ?: JSONArray()
+                    lastAccount = account
+                    lastTransactions = txArr
+                    render(account)
                 } catch (e: Exception) {
                     k.toast("Data akun tidak dapat dibaca")
                 }
@@ -610,61 +622,149 @@ class AccountDetailPage : BasePageFragment() {
         )
         col.addView(card, k.lp(MATCH, WRAP, mt = 2))
 
+        // Shortcut row: catat pemasukan, pengeluaran, atau transfer dari akun ini.
         col.addView(k.spacer(16) as View)
-        val info = k.card(20f, k.WHITE, 16, 6, k.LINE)
-        data class InfoRow(val label: String, val value: String, val strong: Boolean)
-        val rows = listOf(
-            InfoRow("Jenis akun", Icons.accountTypeLabel(Ui.optString(a, "type")), false),
-            InfoRow("Saldo awal", Ui.idr(a.optLong("initialBalanceMinor", 0L)), false),
-            InfoRow("Saldo saat ini", Ui.idr(a.optLong("currentBalanceMinor", 0L)), true),
+        val quickRow = k.row(Gravity.TOP)
+        data class QuickAction(val label: String, val kind: String, val iconRes: Int, val bg: Int, val tint: Int)
+        val quickActions = listOf(
+            QuickAction("Uang masuk", "INCOME", R.drawable.ic_money_in, k.TILE_TEAL, k.PRIMARY),
+            QuickAction("Uang keluar", "EXPENSE", R.drawable.ic_money_out, k.TILE_AMBER, k.WARN_DARK),
+            QuickAction("Transfer", "TRANSFER", R.drawable.ic_money_transfer, k.TILE_BLUE, k.BLUE),
         )
-        rows.forEachIndexed { index, r ->
-            val row = k.row()
-            row.setPadding(0, k.dp(11), 0, k.dp(11))
-            row.addView(k.text(r.label, 12.5f, k.MUTED), 0, WRAP, 1f)
-            row.addView(k.text(r.value, if (r.strong) 14f else 13f, k.INK, "bold"))
-            info.addView(row, MATCH, WRAP)
-            if (index != rows.lastIndex) {
-                val d = View(k.ctx)
-                d.setBackgroundColor(k.LINE)
-                info.addView(d, k.lp(MATCH, 1))
+        quickActions.forEachIndexed { idx, action ->
+            val box = k.column()
+            box.background = k.rect(action.bg, 16f, ripple = true)
+            box.gravity = Gravity.CENTER_HORIZONTAL
+            box.setPadding(k.dp(6), k.dp(12), k.dp(6), k.dp(12))
+            box.addView(
+                k.iconTile(action.iconRes, k.WHITE, action.tint, 38, 12f, 20),
+                k.lp(k.dp(38), k.dp(38), gravity = Gravity.CENTER_HORIZONTAL),
+            )
+            box.addView(
+                k.text(action.label, 11.5f, k.INK, "semi", Gravity.CENTER, maxLines = 1),
+                k.lp(MATCH, WRAP, mt = 8),
+            )
+            box.isClickable = true
+            box.isFocusable = true
+            box.setOnClickListener {
+                TransactionSheets.showForm(host, action.kind, accountId, Ui.optString(a, "name"))
+            }
+            quickRow.addView(box, k.lp(0, WRAP, 1f, ml = if (idx == 0) 0 else 8))
+        }
+        col.addView(quickRow, k.lp(MATCH, WRAP))
+
+        // Historical transactions for this account (grouped by day like Aktivitas).
+        col.addView(k.spacer(20) as View)
+        val historyHeader = k.row(Gravity.CENTER_VERTICAL)
+        historyHeader.addView(k.text("Riwayat transaksi", 18f, k.INK, "bold"), 0, WRAP, 1f)
+        if (lastTransactions.length() > 0) {
+            val badge = k.text("${lastTransactions.length()}", 11f, k.PRIMARY, "bold")
+            badge.setPadding(k.dp(9), k.dp(4), k.dp(9), k.dp(4))
+            badge.background = k.shape(k.SOFT, 9f)
+            historyHeader.addView(badge)
+        }
+        col.addView(historyHeader, k.lp(MATCH, WRAP, mb = 10))
+
+        if (lastTransactions.length() == 0) {
+            val empty = k.card(18f, k.WHITE, 16, 18, k.LINE)
+            empty.addView(k.text("Belum ada transaksi", 14f, k.INK, "bold"))
+            empty.addView(
+                k.text("Transaksi yang tercatat di akun ini akan tampil di sini.", 12f, k.MUTED, lineMult = 1.35f),
+                k.lp(MATCH, WRAP, mt = 4),
+            )
+            col.addView(empty, MATCH, WRAP)
+        } else {
+            val groups = LinkedHashMap<LocalDate, ArrayList<JSONObject>>()
+            for (i in 0 until lastTransactions.length()) {
+                val tx = lastTransactions.optJSONObject(i) ?: continue
+                groups.getOrPut(txDate(Ui.optString(tx, "occurredAt"))) { ArrayList() }.add(tx)
+            }
+            val today = LocalDate.now()
+            groups.keys.sortedDescending().forEach { date ->
+                val list = groups[date] ?: return@forEach
+                val group = k.column()
+                val header = k.row()
+                header.background = k.topRounded(k.PRIMARY, 18f)
+                header.setPadding(k.dp(16), k.dp(10), k.dp(16), k.dp(10))
+                val dayLabel = when (date) {
+                    today -> "Hari ini"
+                    today.minusDays(1) -> "Kemarin"
+                    else -> when (date.dayOfWeek) {
+                        java.time.DayOfWeek.MONDAY -> "Senin"
+                        java.time.DayOfWeek.TUESDAY -> "Selasa"
+                        java.time.DayOfWeek.WEDNESDAY -> "Rabu"
+                        java.time.DayOfWeek.THURSDAY -> "Kamis"
+                        java.time.DayOfWeek.FRIDAY -> "Jumat"
+                        java.time.DayOfWeek.SATURDAY -> "Sabtu"
+                        else -> "Minggu"
+                    }
+                }
+                header.addView(k.text(dayLabel, 13.5f, k.WHITE, "bold"), 0, WRAP, 1f)
+                header.addView(
+                    k.text(Ui.formatDate(date, "d MMM yyyy"), 11.5f, 0xFFC9E7D4.toInt(), "regular"),
+                )
+                group.addView(header, MATCH, WRAP)
+                val body = k.column()
+                body.background = k.bottomRounded(k.WHITE, 18f)
+                body.setPadding(0, k.dp(4), 0, k.dp(4))
+                list.forEachIndexed { idx, tx ->
+                    body.addView(accountHistoryRow(tx, Ui.optString(a, "name")), MATCH, WRAP)
+                    if (idx != list.lastIndex) {
+                        val d = View(k.ctx)
+                        d.setBackgroundColor(k.LINE)
+                        body.addView(d, k.lp(MATCH, 1, ml = 16, mr = 16))
+                    }
+                }
+                group.addView(body, MATCH, WRAP)
+                col.addView(group, k.lp(MATCH, WRAP, mt = 12))
             }
         }
-        col.addView(info, MATCH, WRAP)
-
-        val editBtn = k.btnPrimary("Edit akun & saldo") { showEditSheet(a) }
-        col.addView(editBtn, k.lp(MATCH, WRAP, mt = 16))
-
-        val imp = k.row()
-        imp.background = k.rect(k.SOFT, 18f, ripple = true)
-        imp.setPadding(k.dp(14), k.dp(14), k.dp(14), k.dp(14))
-        imp.isClickable = true
-        imp.addView(k.iconTile(R.drawable.ic_upload, k.WHITE, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
-        val impCol = k.column()
-        impCol.addView(k.text("Impor transaksi historis", 14f, k.INK, "bold"))
-        impCol.addView(k.text("Kategorisasi AI tanpa mengubah saldo", 11.5f, k.MUTED), k.lp(MATCH, WRAP, mt = 2))
-        imp.addView(impCol, k.lp(0, WRAP, 1f))
-        imp.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
-        imp.setOnClickListener { host.open(ImportPage.newInstance(accountId, Ui.optString(a, "name"))) }
-        col.addView(imp, k.lp(MATCH, WRAP, mt = 14))
-
-        // Jump to Aktivitas pre-filtered to this account only.
-        val act = k.row()
-        act.background = k.rect(k.SOFT, 18f, ripple = true)
-        act.setPadding(k.dp(14), k.dp(14), k.dp(14), k.dp(14))
-        act.isClickable = true
-        act.addView(k.iconTile(R.drawable.ic_nav_activity, k.WHITE, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
-        val actCol = k.column()
-        actCol.addView(k.text("Lihat aktivitas akun", 14f, k.INK, "bold"))
-        actCol.addView(k.text("Riwayat transaksi khusus akun ini", 11.5f, k.MUTED), k.lp(MATCH, WRAP, mt = 2))
-        act.addView(actCol, k.lp(0, WRAP, 1f))
-        act.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
-        act.setOnClickListener {
-            host.openActivityForAccount(accountId, Ui.optString(a, "name").ifBlank { brand })
-        }
-        col.addView(act, k.lp(MATCH, WRAP, mt = 12))
 
         attachRoot(scroll)
+    }
+
+    private fun txDate(iso: String): LocalDate {
+        return try {
+            Instant.parse(iso).atZone(ZoneId.systemDefault()).toLocalDate()
+        } catch (_: Exception) {
+            Ui.parseDate(iso) ?: LocalDate.now()
+        }
+    }
+
+    private fun accountHistoryRow(tx: JSONObject, accountName: String): LinearLayout {
+        val type = Ui.optString(tx, "type").ifBlank { "EXPENSE" }
+        val cat = tx.optJSONObject("category")
+        val counterpart = tx.optJSONObject("transferCounterpart")
+        val row = k.row(Gravity.CENTER_VERTICAL)
+        row.setPadding(k.dp(16), k.dp(12), k.dp(16), k.dp(12))
+        row.addView(
+            k.iconTile(
+                TxFormat.icon(type, Ui.optString(cat, "icon")),
+                0xFFF2F6EF.toInt(),
+                k.PRIMARY,
+                40, 12f, 20,
+            ),
+            k.lp(k.dp(40), k.dp(40), mr = 12),
+        )
+        val textCol = k.column()
+        val title = Ui.optString(tx, "description").ifBlank { Ui.optString(cat, "name").ifBlank { "Transaksi" } }
+        textCol.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1))
+        val catName = Ui.optString(cat, "name").takeIf { it.isNotBlank() }
+        val counterpartName = Ui.optString(counterpart, "name")
+        val sub = when {
+            counterpartName.isNotBlank() && type.uppercase() == "TRANSFER_OUT" -> "$accountName → $counterpartName"
+            counterpartName.isNotBlank() && type.uppercase() == "TRANSFER_IN" -> "$counterpartName → $accountName"
+            else -> TxFormat.subtitle(type, accountName, catName)
+        }
+        textCol.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
+        row.addView(textCol, k.lp(0, WRAP, 1f))
+        row.addView(
+            k.endAmount(TxFormat.amount(type, tx.optLong("amountMinor", 0L)), 13f, TxFormat.color(type, k)),
+            k.lp(WRAP, WRAP, ml = 8),
+        )
+        row.isClickable = true
+        row.setOnClickListener { host.open(TransactionDetailPage.newInstance(tx)) }
+        return row
     }
 
     /** Themed bottom-sheet menu opened from the top-right 3-dot button. */
@@ -681,26 +781,56 @@ class AccountDetailPage : BasePageFragment() {
         )
 
         val menuCard = k.card(20f, k.WHITE, 0, 4, k.LINE)
-        val dangerRow = k.row()
-        dangerRow.setPadding(k.dp(14), k.dp(12), k.dp(10), k.dp(12))
-        dangerRow.isClickable = true
-        dangerRow.addView(
-            k.iconTile(R.drawable.ic_trash, k.TILE_RED, k.DANGER, 40, 12f, 20),
-            k.lp(k.dp(40), k.dp(40), mr = 12),
-        )
-        val dangerCol = k.column()
-        dangerCol.addView(k.text("Hapus akun", 14.5f, k.DANGER, "bold", maxLines = 1))
-        dangerCol.addView(
-            k.text("Keluarkan akun ini dari Dompet saya", 11.5f, k.MUTED, maxLines = 1),
-            k.lp(MATCH, WRAP, mt = 2),
-        )
-        dangerRow.addView(dangerCol, k.lp(0, WRAP, 1f))
-        dangerRow.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
-        dangerRow.setOnClickListener {
-            sheet.dismiss()
+
+        fun addMenuRow(
+            iconRes: Int,
+            tileBg: Int,
+            tint: Int,
+            title: String,
+            subtitle: String,
+            titleColor: Int,
+            onClick: () -> Unit,
+        ) {
+            val row = k.row()
+            row.setPadding(k.dp(14), k.dp(12), k.dp(10), k.dp(12))
+            row.isClickable = true
+            row.addView(
+                k.iconTile(iconRes, tileBg, tint, 40, 12f, 20),
+                k.lp(k.dp(40), k.dp(40), mr = 12),
+            )
+            val col = k.column()
+            col.addView(k.text(title, 14.5f, titleColor, "bold", maxLines = 1))
+            col.addView(k.text(subtitle, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
+            row.addView(col, k.lp(0, WRAP, 1f))
+            row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
+            row.setOnClickListener {
+                sheet.dismiss()
+                onClick()
+            }
+            menuCard.addView(row, MATCH, WRAP)
+        }
+
+        fun addMenuDivider() {
+            val divider = View(k.ctx)
+            divider.setBackgroundColor(k.LINE)
+            menuCard.addView(divider, k.lp(MATCH, 1, ml = 14, mr = 14))
+        }
+
+        addMenuRow(R.drawable.ic_edit, k.SOFT, k.PRIMARY, "Edit akun & saldo", "Perbarui nama, nomor, atau saldo awal", k.INK) {
+            showEditSheet(a)
+        }
+        addMenuDivider()
+        addMenuRow(R.drawable.ic_upload, k.TILE_BLUE, k.BLUE, "Impor transaksi historis", "Tambahkan riwayat tanpa mengubah saldo", k.INK) {
+            host.open(ImportPage.newInstance(accountId, Ui.optString(a, "name")))
+        }
+        addMenuDivider()
+        addMenuRow(R.drawable.ic_nav_activity, k.TILE_TEAL, k.PRIMARY, "Lihat aktivitas akun", "Riwayat transaksi khusus akun ini", k.INK) {
+            host.openActivityForAccount(accountId, Ui.optString(a, "name").ifBlank { accName })
+        }
+        addMenuDivider()
+        addMenuRow(R.drawable.ic_trash, k.TILE_RED, k.DANGER, "Hapus akun", "Keluarkan akun ini dari Dompet saya", k.DANGER) {
             confirmDeleteAccount(a)
         }
-        menuCard.addView(dangerRow, MATCH, WRAP)
         content.addView(menuCard, k.lp(MATCH, WRAP))
 
         content.addView(
@@ -764,10 +894,13 @@ class AccountDetailPage : BasePageFragment() {
 
         val nameField = k.field("Nama akun", Ui.optString(a, "name"))
         val holderField = k.field("Nama pemegang", Ui.optString(a, "holderName"))
+        val numberField = k.field("Nomor rekening (opsional)", Ui.optString(a, "accountNumber"))
         content.addView(k.fieldLabel("Nama akun"), k.lp(MATCH, WRAP, mb = 6))
         content.addView(nameField.root, k.lp(MATCH, WRAP))
         content.addView(k.fieldLabel("Nama pemegang"), k.lp(MATCH, WRAP, mt = 10, mb = 6))
         content.addView(holderField.root, k.lp(MATCH, WRAP))
+        content.addView(k.fieldLabel("Nomor rekening / kartu"), k.lp(MATCH, WRAP, mt = 10, mb = 6))
+        content.addView(numberField.root, k.lp(MATCH, WRAP))
 
         content.addView(k.label("SALDO AWAL", k.PRIMARY, 11f), k.lp(MATCH, WRAP, mt = 16, mb = 6))
         val initial = a.optLong("initialBalanceMinor", 0L)
@@ -786,6 +919,7 @@ class AccountDetailPage : BasePageFragment() {
             save.isEnabled = false
             save.alpha = 0.6f
             val patch = JSONObject().put("name", newName).put("holderName", holderField.text)
+                .put("accountNumber", numberField.text)
             val balance = balanceField.text.toLongOrNull() ?: 0L
             val balanceBody = JSONObject()
                 .put("initialBalanceMinor", balance)

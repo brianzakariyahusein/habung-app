@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import id.habung.app.R
+import id.habung.app.data.ApiClient
 import id.habung.app.ui.common.BasePageFragment
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.Icons
@@ -18,8 +19,10 @@ import id.habung.app.ui.common.WRAP
 import id.habung.app.ui.common.WaveHeroView
 import id.habung.app.ui.common.add
 import id.habung.app.ui.common.addView
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -167,25 +170,68 @@ class TransactionDetailPage : BasePageFragment() {
         val rows = k.column()
         rows.setPadding(0, k.dp(12), 0, 0)
 
-        // Layanan + copy icon
+        // Deskripsi / nama transaksi
+        rows.addView(infoRow("Deskripsi", description), MATCH, WRAP)
+
+        // Layanan / akun + copy icon
         val layananRow = k.row(Gravity.CENTER_VERTICAL)
         layananRow.setPadding(0, k.dp(7), 0, k.dp(7))
-        layananRow.addView(k.text("Layanan", 12.5f, k.MUTED), 0, WRAP, 1f)
+        layananRow.addView(k.text("Akun", 12.5f, k.MUTED), 0, WRAP, 1f)
         layananRow.addView(
             k.autoSize(k.text(accountName, 12.5f, k.INK, "semi", Gravity.END, maxLines = 1), 9, 12),
             k.lp(WRAP, WRAP, ml = 8),
         )
-        val copyIcon = k.icon(R.drawable.ic_copy, 15, k.MUTED)
-        layananRow.addView(copyIcon, k.lp(k.dp(15), k.dp(15), ml = 6))
+        layananRow.addView(k.icon(R.drawable.ic_copy, 15, k.MUTED), k.lp(k.dp(15), k.dp(15), ml = 6))
         layananRow.isClickable = true
-        layananRow.setOnClickListener { copyToClipboard("Layanan", accountName) }
+        layananRow.setOnClickListener { copyToClipboard("Akun", accountName) }
         rows.addView(layananRow, MATCH, WRAP)
 
-        rows.addView(infoRow("Jenis Pembayaran", typeLabel(type)), MATCH, WRAP)
+        // Transfer counterpart (asal / tujuan)
+        val counterpart = tx.optJSONObject("transferCounterpart")
+        val counterpartName = Ui.optString(counterpart, "name")
+        if (counterpartName.isNotBlank()) {
+            val isOut = type.uppercase() == "TRANSFER_OUT"
+            rows.addView(
+                infoRow(if (isOut) "Akun tujuan" else "Akun asal", counterpartName),
+                MATCH, WRAP,
+            )
+        }
+
+        rows.addView(
+            infoRow(
+                "Kategori",
+                if (type.uppercase().startsWith("TRANSFER")) "Transfer antar akun"
+                else catName.ifBlank { "Tanpa kategori" },
+            ),
+            MATCH, WRAP,
+        )
+        rows.addView(infoRow("Jenis Transaksi", typeLabel(type)), MATCH, WRAP)
         rows.addView(infoRow("Tanggal Transaksi", dateTimeLabel(Ui.optString(tx, "occurredAt"))), MATCH, WRAP)
         rows.addView(infoRow("Metode Pembayaran", Icons.accountTypeLabel(Ui.optString(acc, "type"))), MATCH, WRAP)
+        rows.addView(infoRow("Sumber", sourceLabel(Ui.optString(tx, "source"))), MATCH, WRAP)
+
+        // ID transaksi + copy icon
+        val txIdValue = Ui.optString(tx, "id").ifBlank { txId }
+        val idRow = k.row(Gravity.CENTER_VERTICAL)
+        idRow.setPadding(0, k.dp(7), 0, k.dp(7))
+        idRow.addView(k.text("ID Transaksi", 12.5f, k.MUTED), 0, WRAP, 1f)
+        idRow.addView(
+            k.autoSize(k.text(txIdValue.ifBlank { "-" }, 11.5f, k.INK, "semi", Gravity.END, maxLines = 1), 8, 11),
+            k.lp(WRAP, WRAP, ml = 8),
+        )
+        idRow.addView(k.icon(R.drawable.ic_copy, 15, k.MUTED), k.lp(k.dp(15), k.dp(15), ml = 6))
+        if (txIdValue.isNotBlank()) {
+            idRow.isClickable = true
+            idRow.setOnClickListener { copyToClipboard("ID Transaksi", txIdValue) }
+        }
+        rows.addView(idRow, MATCH, WRAP)
+
+        val createdAt = Ui.optString(tx, "createdAt")
+        if (createdAt.isNotBlank()) {
+            rows.addView(infoRow("Dibuat pada", dateTimeLabel(createdAt)), MATCH, WRAP)
+        }
         val notes = Ui.optString(tx, "notes")
-        if (notes.isNotBlank()) rows.addView(infoRow("Catatan", notes), MATCH, WRAP)
+        rows.addView(infoRow("Catatan", notes.ifBlank { "-" }), MATCH, WRAP)
 
         val divider = View(k.ctx)
         divider.setBackgroundColor(k.LINE)
@@ -209,12 +255,296 @@ class TransactionDetailPage : BasePageFragment() {
         info.addView(rows, MATCH, WRAP)
         col.addView(info, k.lp(MATCH, WRAP, mt = 14))
 
+        // ----- Edit / Hapus transaksi -----
+        val actions = k.row()
+        val editBtn = k.btnOutline("Edit transaksi", 46, k.PRIMARY) { openEdit(tx) }
+        val deleteBtn = k.btnOutline("Hapus", 46, k.DANGER) { confirmDelete(tx) }
+        actions.addView(editBtn, k.lp(0, WRAP, 1f, mr = 6))
+        actions.addView(deleteBtn, k.lp(0, WRAP, 1f, ml = 6))
+        col.addView(actions, k.lp(MATCH, WRAP, mt = 14))
+
         // ----- Kembali button -----
         val back = k.btnPrimary("Kembali", 46) { host.onBackPressedDispatcher.onBackPressed() }
         back.textSize = 13.5f
-        col.addView(back, k.lp(MATCH, WRAP, mt = 16))
+        col.addView(back, k.lp(MATCH, WRAP, mt = 12))
 
         attachRoot(scroll)
+    }
+
+    private fun openEdit(tx: JSONObject) {
+        Ui.background {
+            val accRes = host.api.request("GET", "/accounts", query = mapOf("limit" to "100"))
+            val catRes = host.api.request("GET", "/categories")
+            val accounts = ArrayList<Pair<String, String>>()
+            if (accRes.ok) {
+                try {
+                    val root = accRes.body.trim()
+                    val arr = if (root.startsWith("[")) JSONArray(root) else accRes.jsonObject().optJSONArray("data") ?: JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val a = arr.optJSONObject(i) ?: continue
+                        if (a.optString("status", "ACTIVE").uppercase() == "ARCHIVED") continue
+                        val id = Ui.optString(a, "id")
+                        if (id.isNotBlank()) accounts.add(id to Ui.optString(a, "name").ifBlank { "Akun" })
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            val categories = ArrayList<Triple<String, String, String>>()
+            if (catRes.ok) {
+                try {
+                    val root = catRes.body.trim()
+                    val arr = if (root.startsWith("[")) JSONArray(root) else catRes.jsonObject().optJSONArray("data") ?: JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val c = arr.optJSONObject(i) ?: continue
+                        if (c.optString("status", "ACTIVE").uppercase() == "ARCHIVED") continue
+                        val id = Ui.optString(c, "id")
+                        if (id.isBlank()) continue
+                        val tType = if (c.optString("type").uppercase() == "INCOME") "INCOME" else "EXPENSE"
+                        categories.add(Triple(id, Ui.optString(c, "name").ifBlank { "Kategori" }, tType))
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            Ui.post {
+                if (!alive) return@post
+                showEditSheet(tx, accounts, categories)
+            }
+        }
+    }
+
+    private fun showEditSheet(
+        tx: JSONObject,
+        accounts: List<Pair<String, String>>,
+        categories: List<Triple<String, String, String>>,
+    ) {
+        val id = Ui.optString(tx, "id").ifBlank { txId }
+        val sheet = k.bottomSheet()
+        val content = sheet.content
+        content.setPadding(k.dp(20), 0, k.dp(20), k.dp(24))
+
+        val originalType = Ui.optString(tx, "type").uppercase().ifBlank { "EXPENSE" }
+        val isTransfer = originalType == "TRANSFER_IN" || originalType == "TRANSFER_OUT"
+        var type = if (originalType == "INCOME") "INCOME" else "EXPENSE"
+        var amountValue = tx.optLong("amountMinor", 0L)
+        val originalOccurred = Ui.optString(tx, "occurredAt").ifBlank { Ui.nowIso() }
+        val originalDate = try {
+            Instant.parse(originalOccurred).atZone(ZoneId.systemDefault()).toLocalDate()
+        } catch (_: Exception) {
+            Ui.parseDate(originalOccurred) ?: LocalDate.now()
+        }
+        val originalAccountId = Ui.optString(tx, "accountId").ifBlank { Ui.optString(tx.optJSONObject("account"), "id") }
+        var accountId: String? = originalAccountId.takeIf { a -> accounts.any { it.first == a } } ?: accounts.firstOrNull()?.first
+        var categoryId: String? = Ui.optString(tx, "categoryId").takeIf { it.isNotBlank() }
+
+        content.addView(k.text("Edit transaksi", 21f, k.INK, "bold"), k.lp(MATCH, WRAP))
+        content.addView(
+            k.text(
+                if (isTransfer) "Perbarui nominal, tanggal, nama, atau catatan transfer."
+                else "Perbarui detail transaksi lalu simpan perubahan.",
+                12.5f, k.MUTED,
+            ),
+            k.lp(MATCH, WRAP, mt = 4, mb = 14),
+        )
+
+        content.addView(k.fieldLabel("Nominal"), k.lp(MATCH, WRAP, mb = 6))
+        val amountBox = k.groupedAmountField(amountValue, onText = { amountValue = it })
+        content.addView(amountBox.root, k.lp(MATCH, WRAP, mb = 12))
+
+        val categoryHolder = k.column()
+        val accountHolder = k.column()
+
+        fun validCategory(dir: String): String? {
+            val current = categoryId ?: return null
+            return current.takeIf { cid -> categories.any { it.first == cid && it.third == dir } }
+        }
+
+        fun renderCategory() {
+            categoryHolder.removeAllViews()
+            if (isTransfer || type == "TRANSFER") {
+                categoryHolder.addView(k.fieldLabel("Kategori"), k.lp(MATCH, WRAP, mb = 6))
+                val info = k.row(Gravity.CENTER_VERTICAL, k.WHITE, 14, 0, 14f)
+                info.background = k.shape(k.WHITE, 14f, k.LINE, 1f)
+                info.minimumHeight = k.dp(50)
+                info.addView(k.text("Transfer antar akun", 13.5f, k.INK, "regular", maxLines = 1), 0, WRAP, 1f)
+                info.addView(k.icon(R.drawable.ic_swap, 18, k.PRIMARY))
+                categoryHolder.addView(info, MATCH, WRAP)
+                return
+            }
+            categoryHolder.addView(k.fieldLabel("Kategori"), k.lp(MATCH, WRAP, mb = 6))
+            val opts = categories.filter { it.third == type }.map { it.first to it.second }
+            val picker = k.picker("Pilih kategori", "Kategori")
+            picker.valueView.textSize = 13.5f
+            picker.setOptions(opts, selectFirst = false)
+            val valid = validCategory(type)
+            categoryId = valid
+            if (valid != null) opts.firstOrNull { it.first == valid }?.let { picker.select(valid, it.second) }
+            else picker.select(null, null)
+            picker.onPick = { key, _ -> categoryId = key }
+            categoryHolder.addView(picker.root, MATCH, WRAP)
+        }
+
+        fun renderAccounts() {
+            accountHolder.removeAllViews()
+            if (isTransfer) return
+            accountHolder.addView(k.fieldLabel("Akun"), k.lp(MATCH, WRAP, mb = 6))
+            val accOpts = accounts.map { it.first to it.second }
+            if (accOpts.isEmpty()) {
+                accountHolder.addView(k.text("Belum ada akun tersedia.", 12.5f, k.MUTED), MATCH, WRAP)
+                return
+            }
+            val picker = k.picker("Pilih akun", "Akun")
+            picker.valueView.textSize = 13.5f
+            picker.setOptions(accOpts, selectFirst = false)
+            accountId = accountId?.takeIf { a -> accOpts.any { it.first == a } } ?: accOpts.first().first
+            accountId?.let { selected -> accOpts.firstOrNull { it.first == selected }?.let { picker.select(it.first, it.second) } }
+            picker.onPick = { key, _ -> accountId = key }
+            accountHolder.addView(picker.root, MATCH, WRAP)
+        }
+
+        if (!isTransfer) {
+            content.addView(k.fieldLabel("Jenis transaksi"), k.lp(MATCH, WRAP, mb = 6))
+            val segWrap = k.row(Gravity.CENTER_VERTICAL, k.SOFT, 4, 4, 12f)
+            val segViews = ArrayList<Pair<String, android.widget.TextView>>()
+            fun styleSegments() {
+                segViews.forEach { (code, tv) ->
+                    val selected = code == type
+                    tv.background = k.rect(if (selected) k.PRIMARY else android.graphics.Color.TRANSPARENT, 10f, ripple = true)
+                    tv.setTextColor(if (selected) k.WHITE else k.INK)
+                    tv.typeface = k.font(if (selected) "bold" else "semi")
+                }
+            }
+            listOf("EXPENSE" to "Pengeluaran", "INCOME" to "Pemasukan").forEach { (code, label) ->
+                val tv = k.autoSize(k.text(label, 12.5f, k.INK, "semi", Gravity.CENTER, maxLines = 1), 9, 12)
+                tv.gravity = Gravity.CENTER
+                segWrap.addView(tv, k.lp(0, k.dp(40), 1f))
+                segViews.add(code to tv)
+                tv.setOnClickListener {
+                    if (type != code) {
+                        type = code
+                        if (validCategory(type) == null) categoryId = null
+                        styleSegments()
+                        renderCategory()
+                    }
+                }
+            }
+            content.addView(segWrap, k.lp(MATCH, WRAP, mb = 12))
+            styleSegments()
+        }
+
+        content.addView(categoryHolder, k.lp(MATCH, WRAP, mb = 12))
+        content.addView(accountHolder, k.lp(MATCH, WRAP, mb = 12))
+
+        content.addView(k.fieldLabel("Tanggal"), k.lp(MATCH, WRAP, mb = 6))
+        val dateField = k.dateField(originalDate)
+        content.addView(dateField.root, k.lp(MATCH, WRAP, mb = 12))
+
+        content.addView(k.fieldLabel("Nama transaksi"), k.lp(MATCH, WRAP, mb = 6))
+        val nameField = k.field("Nama transaksi", Ui.optString(tx, "description"))
+        content.addView(nameField.root, k.lp(MATCH, WRAP, mb = 10))
+        content.addView(k.fieldLabel("Catatan (opsional)"), k.lp(MATCH, WRAP, mb = 6))
+        val notesField = k.field("Tambahkan catatan", Ui.optString(tx, "notes"))
+        content.addView(notesField.root, k.lp(MATCH, WRAP, mb = 14))
+
+        val saveBtn = k.btnPrimary("Simpan perubahan")
+        content.addView(saveBtn, k.lp(MATCH, WRAP))
+
+        renderCategory()
+        renderAccounts()
+
+        var saving = false
+        saveBtn.setOnClickListener {
+            if (saving) return@setOnClickListener
+            if (amountValue <= 0L) {
+                k.toast("Masukkan nominal terlebih dahulu.")
+                return@setOnClickListener
+            }
+            val occurredAt = if (dateField.date == originalDate) originalOccurred else Ui.isoForDate(dateField.date)
+            val body = JSONObject()
+                .put("amountMinor", amountValue)
+                .put("occurredAt", occurredAt)
+                .put("description", nameField.text)
+                .put("notes", notesField.text)
+            if (!isTransfer) {
+                val acc = accountId
+                if (acc.isNullOrBlank()) {
+                    k.toast("Pilih akun terlebih dahulu.")
+                    return@setOnClickListener
+                }
+                val cat = validCategory(type)
+                if (cat.isNullOrBlank()) {
+                    k.toast("Pilih kategori terlebih dahulu.")
+                    return@setOnClickListener
+                }
+                body.put("type", type)
+                body.put("accountId", acc)
+                body.put("categoryId", cat)
+            }
+            saving = true
+            saveBtn.isEnabled = false
+            saveBtn.alpha = 0.6f
+            Ui.background {
+                val res = host.api.request(
+                    "PATCH",
+                    "/transactions/$id",
+                    body,
+                    idempotencyKey = ApiClient.newIdempotencyKey(),
+                )
+                Ui.post {
+                    if (sheet.dialog.isShowing) {
+                        saving = false
+                        saveBtn.isEnabled = true
+                        saveBtn.alpha = 1f
+                    }
+                    if (res.ok) {
+                        if (sheet.dialog.isShowing) sheet.dismiss()
+                        lastTx = try { res.jsonObject() } catch (_: Exception) { null }
+                        k.toast("Transaksi berhasil diperbarui.")
+                        lastTx?.let { render(it) }
+                        host.notifyDataChanged()
+                    } else if (sheet.dialog.isShowing) {
+                        k.toast("Gagal menyimpan: " + res.errorSummary().lineSequence().first())
+                    }
+                }
+            }
+        }
+        sheet.show()
+    }
+
+    private fun confirmDelete(tx: JSONObject) {
+        val id = Ui.optString(tx, "id").ifBlank { txId }
+        if (id.isBlank()) return
+        val isTransfer = Ui.optString(tx, "type").uppercase().startsWith("TRANSFER")
+        k.confirm(
+            "Hapus transaksi?",
+            if (isTransfer) "Kedua sisi transaksi transfer ini akan dihapus dan saldo akun disesuaikan kembali."
+            else "Transaksi ini akan dihapus dari riwayat dan saldo akun disesuaikan kembali.",
+            "Hapus",
+        ) {
+            Ui.background {
+                val res = host.api.request("DELETE", "/transactions/$id")
+                Ui.post {
+                    if (!alive) return@post
+                    if (res.ok) {
+                        k.toast("Transaksi dihapus.")
+                        host.notifyDataChanged()
+                        host.onBackPressedDispatcher.onBackPressed()
+                    } else {
+                        k.toast("Gagal menghapus: " + res.errorSummary().lineSequence().first())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun sourceLabel(source: String): String = when (source.uppercase()) {
+        "MANUAL" -> "Manual"
+        "NOTIFICATION" -> "Notifikasi"
+        "EMAIL" -> "Email"
+        "RECEIPT" -> "Struk"
+        "CHAT" -> "Chat AI"
+        "VOICE" -> "Suara"
+        "TRANSFER" -> "Transfer"
+        else -> source.ifBlank { "-" }
     }
 
     private fun infoRow(label: String, value: String): LinearLayout {
@@ -232,7 +562,7 @@ class TransactionDetailPage : BasePageFragment() {
         val labelTv = k.text(label, 12.5f, k.MUTED)
         labelTv.setMinWidth(k.dp(120))
         row.addView(labelTv, k.lp(WRAP, WRAP, 1f))
-        val valueTv = k.text(value, 12.5f, k.INK, "semi", Gravity.END, maxLines = 2)
+        val valueTv = k.text(value, 12.5f, k.INK, "semi", Gravity.END, maxLines = 5)
         valueTv.maxWidth = k.dp((k.screenWidthDp() * 0.55f).toInt())
         row.addView(valueTv, k.lp(WRAP, WRAP, ml = 10))
         return row

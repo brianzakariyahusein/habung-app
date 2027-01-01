@@ -63,7 +63,7 @@ object TransactionSheets {
         sheet.show()
     }
 
-    fun showForm(host: MainActivity, kind: String) {
+    fun showForm(host: MainActivity, kind: String, presetAccountId: String? = null, presetAccountName: String? = null) {
         val k = host.kit
         val sheet = k.bottomSheet()
         val content = sheet.content
@@ -135,11 +135,23 @@ object TransactionSheets {
 
         fun renderAccounts() {
             val opts = accounts.map { it.id to it.label }
-            accountPicker.setOptions(opts, selectFirst = true)
-            toPicker?.setOptions(opts, selectFirst = false)
-            if (toPicker != null && toPicker.selectedKey == null) {
-                // preselect second account if available
-                opts.getOrNull(1)?.let { toPicker.select(it.first, it.second) }
+            val preset = presetAccountId?.takeIf { id -> accounts.any { it.id == id } }
+            val presetLabel = accounts.firstOrNull { it.id == preset }?.label
+                ?: presetAccountName?.takeIf { it.isNotBlank() }
+            accountPicker.setOptions(opts, selectFirst = preset == null)
+            if (preset != null) {
+                if (accountPicker.selectedKey != preset) {
+                    accountPicker.select(preset, presetLabel ?: preset)
+                }
+                if (!isTransfer) accountPicker.onPick?.invoke(preset, presetLabel ?: preset)
+            }
+            if (toPicker != null) {
+                toPicker.setOptions(opts, selectFirst = false)
+                val from = accountPicker.selectedKey
+                if (toPicker.selectedKey == null || toPicker.selectedKey == from) {
+                    val target = opts.firstOrNull { it.first != from } ?: opts.firstOrNull()
+                    target?.let { toPicker.select(it.first, it.second) }
+                }
             }
             updateSaveState()
         }
@@ -261,6 +273,9 @@ object TransactionSheets {
                 body.put("occurredAt", occurredAt)
                 catPicker?.selectedKey?.let { body.put("categoryId", it) }
                 body.put("description", note.ifBlank { if (isIncome) "Pemasukan" else "Pengeluaran" })
+                // The user explicitly submitted this form; a repeated same-amount payment
+                // (e.g. paying a friend twice in the same minute) must be saved separately.
+                body.put("confirmDuplicate", true)
             }
             Ui.background {
                 val res = host.api.request(method, path, body, idempotencyKey = ApiClient.newIdempotencyKey())

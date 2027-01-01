@@ -38,7 +38,7 @@ export const CRITICAL_FIELDS: Array<keyof FieldConfidence> = [
   'account',
 ];
 
-export const PARSER_VERSION = '2026.12.2';
+export const PARSER_VERSION = '2026.12.3';
 
 export interface ExtractContext {
   occurredAt?: Date;
@@ -46,10 +46,19 @@ export interface ExtractContext {
 }
 
 const WITHDRAWAL_RE = /\b(tarik\s*tunai|penarikan\s*(?:tunai)?|withdrawal)\b/i;
+// Top-ups / balance fills add money to the connected e-wallet account.
+const TOPUP_RE = /\b(top\s*up|topup|isi\s*saldo|tambah\s*saldo|isi\s+dompet)\b/i;
+// Transfers that explicitly land in the user's own account/wallet are incoming
+// for the connected account even when the text also has sender verbs like
+// "mengirim"/"kirim" ("Budi mengirim Rp50.000 ke GoPay kamu").
+const INCOMING_TRANSFER_RE =
+  /\b(transfer\s+masuk|dana\s+masuk|uang\s+masuk|kiriman\s+masuk|incoming\s+transfer|received\s+transfer)\b/i;
+const OWN_ACCOUNT_RE =
+  /\bke\s+(?:(?:akun|dompet|saldo|rekening)\s+)?(?:[a-z][a-z0-9'-]*\s+)?(?:kamu|anda|milikmu)\b/i;
 const INCOME_RE =
   /\b(masuk|diterima|menerima|terima|bertambah|cashback|cash\s*back|refund|kredit|received|gaji|pendapatan|incoming|mendapat|mendapatkan)\b/i;
 const EXPENSE_RE =
-  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|belanja|pembayaran|payment|paid|berhasil|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|top\s*?up|isi\s*saldo|pengeluaran|transfer\s+keluar|transfer\s+ke|qris)\b/i;
+  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|belanja|pembayaran|payment|paid|berhasil|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|pengeluaran|transfer\s+keluar|transfer\s+ke|qris)\b/i;
 
 const MONTHS: Record<string, number> = {
   jan: 1,
@@ -103,10 +112,17 @@ export function parseAmountFromText(text: string): { minor: number; confidence: 
 }
 
 const STRONG_EXPENSE_RE =
-  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|pembayaran|payment|paid|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|top\s*?up|isi\s*saldo|transfer\s+keluar|transfer\s+ke|qris)\b/i;
+  /\b(dibayar|membayar|bayar|dibeli|membeli|pembelian|pembayaran|payment|paid|terdebite|debit|terpotong|dipotong|terkirim|mengirim|kirim|sent|beli|transfer\s+keluar|transfer\s+ke|qris)\b/i;
 
 function parseDirection(text: string): { direction: Direction | null; confidence: number } {
   if (WITHDRAWAL_RE.test(text)) return { direction: 'TRANSFER', confidence: 0.9 };
+  // Explicit incoming patterns win over generic sender verbs so transfers from
+  // an unconnected account into the connected one are never recorded negative.
+  if (INCOMING_TRANSFER_RE.test(text) || OWN_ACCOUNT_RE.test(text)) {
+    return { direction: 'INCOME', confidence: 0.9 };
+  }
+  const topUp = TOPUP_RE.test(text);
+  if (topUp) return { direction: 'INCOME', confidence: 0.9 };
   const income = INCOME_RE.test(text);
   const expense = EXPENSE_RE.test(text);
   if (income && expense) {

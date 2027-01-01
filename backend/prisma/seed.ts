@@ -2,19 +2,14 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+// Default categories: 5 expense + 2 income.
 const systemCategories = [
   { name: 'Makan & Minum', type: 'EXPENSE' as const, icon: 'utensils', color: '#F97316', description: 'Makan, minum, dan jajan' },
   { name: 'Transportasi', type: 'EXPENSE' as const, icon: 'car', color: '#3B82F6', description: 'Transportasi dan bahan bakar' },
-  { name: 'Tagihan & Utilitas', type: 'EXPENSE' as const, icon: 'receipt', color: '#8B5CF6', description: 'Listrik, air, internet, pulsa' },
-  { name: 'Belanja', type: 'EXPENSE' as const, icon: 'shopping-bag', color: '#EC4899', description: 'Belanja kebutuhan dan pakaian' },
-  { name: 'Hiburan', type: 'EXPENSE' as const, icon: 'film', color: '#14B8A6', description: 'Langganan dan hiburan' },
-  { name: 'Kesehatan', type: 'EXPENSE' as const, icon: 'heart-pulse', color: '#EF4444', description: 'Obat dan layanan kesehatan' },
-  { name: 'Pendidikan', type: 'EXPENSE' as const, icon: 'graduation-cap', color: '#6366F1', description: 'Biaya pendidikan' },
-  { name: 'Rumah', type: 'EXPENSE' as const, icon: 'home', color: '#A16207', description: 'Sewa, perbaikan, dan perabot' },
+  { name: 'Tagihan & Utilitas', type: 'EXPENSE' as const, icon: 'receipt', color: '#8B5CF6', description: 'Listrik, air, internet, pulsa, langganan' },
+  { name: 'Belanja', type: 'EXPENSE' as const, icon: 'shopping-bag', color: '#EC4899', description: 'Belanja kebutuhan, pakaian, dan kesehatan' },
   { name: 'Lainnya', type: 'EXPENSE' as const, icon: 'ellipsis', color: '#64748B', description: 'Pengeluaran lain' },
   { name: 'Gaji', type: 'INCOME' as const, icon: 'wallet', color: '#16A34A', description: 'Pemasukan gaji' },
-  { name: 'Freelance', type: 'INCOME' as const, icon: 'briefcase', color: '#0EA5E9', description: 'Pemasukan freelance' },
-  { name: 'Investasi', type: 'INCOME' as const, icon: 'trending-up', color: '#22C55E', description: 'Dividen/imbal hasil (dicatat terpisah dari valuasi)' },
   { name: 'Lainnya', type: 'INCOME' as const, icon: 'ellipsis', color: '#64748B', description: 'Pemasukan lain' },
 ];
 
@@ -81,6 +76,20 @@ async function main() {
       await prisma.category.update({
         where: { id: existing.id },
         data: { icon: category.icon, color: category.color, description: category.description },
+      });
+    }
+  }
+  // Archive older system categories that are no longer part of the default set
+  // (keeps historical transactions/budgets intact while hiding them from pickers).
+  const desiredNames = new Set(systemCategories.map((category) => `${category.type}:${category.name}`));
+  const currentSystemCategories = await prisma.category.findMany({
+    where: { userId: null, status: 'ACTIVE' },
+  });
+  for (const category of currentSystemCategories) {
+    if (!desiredNames.has(`${category.type}:${category.name}`)) {
+      await prisma.category.update({
+        where: { id: category.id },
+        data: { status: 'ARCHIVED' },
       });
     }
   }

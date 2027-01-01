@@ -19,6 +19,10 @@ import {
   parseDateOnly,
 } from '../../common/utils/dates';
 import { normalizeMerchantKey } from '../../common/utils/merchant';
+import {
+  TRANSACTION_PUBLIC_INCLUDE,
+  presentTransactionRow,
+} from '../../common/utils/transaction-presenter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CategoriesService } from '../categories/categories.service';
 import {
@@ -49,6 +53,48 @@ export class PaymentRoutinesService {
     const context = await this.getContext(userId);
     const routine = await this.findOwned(userId, id);
     return this.present(routine, context.today);
+  }
+
+  /** Routine detail + matching payment history in one request. */
+  async detailOverview(userId: string, id: string) {
+    const context = await this.getContext(userId);
+    const routine = await this.findOwned(userId, id);
+    const name = routine.name.trim();
+    const match: Prisma.TransactionWhereInput[] = [];
+    if (name) {
+      match.push({ description: { contains: name, mode: 'insensitive' } });
+    }
+    if (routine.categoryId && routine.amountMinor > 0n) {
+      match.push({ categoryId: routine.categoryId, amountMinor: routine.amountMinor });
+    }
+    if (routine.sourceTransactionId) {
+      match.push({ id: routine.sourceTransactionId });
+    }
+    const rows =
+      match.length === 0
+        ? []
+        : await this.prisma.transaction.findMany({
+            where: {
+              userId,
+              type: TransactionType.EXPENSE,
+              status: TransactionStatus.POSTED,
+              occurredAt: { gte: parseDateOnly(routine.startDate) },
+              OR: match,
+            },
+            include: TRANSACTION_PUBLIC_INCLUDE,
+            orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+            take: 50,
+          });
+    const paidMinor = rows.reduce((sum, row) => sum + Number(row.amountMinor), 0);
+    return {
+      routine: this.present(routine, context.today),
+      paymentSummary: {
+        count: rows.length,
+        totalPaidMinor: paidMinor,
+        lastPaidAt: rows[0]?.occurredAt ?? null,
+      },
+      transactions: { data: rows.map((row) => presentTransactionRow(row)) },
+    };
   }
 
   async create(userId: string, dto: CreatePaymentRoutineDto, autoDetected = false, sourceTransactionId?: string) {
@@ -421,7 +467,9 @@ export class PaymentRoutinesService {
     }>,
     today: Date,
   ) {
-    const due = parseDateOnly(routine.nextDueDate);
+    // Recompute from startDate so a stored stale value (e.g. next bill still
+    // showing today's date for a routine starting today) is always corrected.
+    const due = nextDueDate(parseDateOnly(routine.startDate), routine.periodType, today);
     const daysUntilDue = diffDays(due, today);
     return {
       id: routine.id,

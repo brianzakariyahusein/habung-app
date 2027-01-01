@@ -93,6 +93,29 @@ describe('payment routines (TDD 6.10)', () => {
     ).toBe('2026-01-08');
   });
 
+  it('rolls monthly/yearly routines forward when today is the billing date', () => {
+    expect(
+      nextDueDate(parseDateOnly('2026-12-31'), 'MONTHLY', parseDateOnly('2026-12-31'))
+        .toISOString()
+        .slice(0, 10),
+    ).toBe('2027-01-31');
+    expect(
+      nextDueDate(parseDateOnly('2026-01-31'), 'MONTHLY', parseDateOnly('2026-01-31'))
+        .toISOString()
+        .slice(0, 10),
+    ).toBe('2026-02-28');
+    expect(
+      nextDueDate(parseDateOnly('2026-01-31'), 'MONTHLY', parseDateOnly('2026-02-28'))
+        .toISOString()
+        .slice(0, 10),
+    ).toBe('2026-03-31');
+    expect(
+      nextDueDate(parseDateOnly('2026-12-31'), 'YEARLY', parseDateOnly('2026-12-31'))
+        .toISOString()
+        .slice(0, 10),
+    ).toBe('2027-12-31');
+  });
+
   it('clamps month addition', () => {
     expect(addMonthsClamped(parseDateOnly('2026-01-31'), 1, 31).toISOString().slice(0, 10)).toBe(
       '2026-02-28',

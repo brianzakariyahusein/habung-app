@@ -15,6 +15,10 @@ import {
   localDateOnly,
   parseDateOnly,
 } from '../../common/utils/dates';
+import {
+  TRANSACTION_PUBLIC_INCLUDE,
+  presentTransactionRow,
+} from '../../common/utils/transaction-presenter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CategoriesService } from '../categories/categories.service';
 import { CreateBudgetDto, UpdateBudgetDto } from './dto/budgets.dto';
@@ -296,6 +300,33 @@ export class BudgetsService {
       applied: false,
       suggestions,
       empty: suggestions.length === 0,
+    };
+  }
+
+  /** Budget detail: budget + current period usage + category expense history. */
+  async overview(userId: string, id: string) {
+    const budget = await this.prisma.budget.findFirst({
+      where: { id, userId },
+      include: { category: { select: { id: true, name: true, icon: true, color: true, type: true } } },
+    });
+    if (!budget) throw Errors.notFound('Budget not found');
+    const status = await this.getStatus(userId, budget.periodType);
+    const item = status.items.find((entry) => entry.budgetId === id) ?? null;
+    const rows = await this.prisma.transaction.findMany({
+      where: {
+        userId,
+        categoryId: budget.categoryId,
+        type: TransactionType.EXPENSE,
+        status: TransactionStatus.POSTED,
+      },
+      include: TRANSACTION_PUBLIC_INCLUDE,
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+    });
+    return {
+      budget: this.presentBudget(budget),
+      status: item,
+      transactions: { data: rows.map((row) => presentTransactionRow(row)) },
     };
   }
 

@@ -32,6 +32,7 @@ import {
   ingestNotification,
 } from './parser/ingest';
 import { CRITICAL_FIELDS, Extraction, PARSER_VERSION } from './parser/extract';
+import { detectInternalTransfer } from './transfer-detector';
 
 const SOURCE_OF: Record<IngestionSource, TransactionSource> = {
   NOTIFICATION: TransactionSource.NOTIFICATION,
@@ -110,6 +111,9 @@ export class IngestionService {
         sourceKey,
         dedupeHash,
         parsed,
+        rawText: [dto.title, dto.text, dto.bigText, dto.subText]
+          .filter((part): part is string => Boolean(part && part.trim()))
+          .join('\n'),
         institutionCode,
         fallbackDescription: dto.title?.trim() || dto.packageName,
         parsedMeta: {
@@ -174,6 +178,7 @@ export class IngestionService {
         sourceKey,
         dedupeHash,
         parsed,
+        rawText: [dto.subject, dto.body].filter((part): part is string => Boolean(part)).join('\n'),
         institutionCode,
         fallbackDescription: dto.subject?.trim() || domain,
         parsedMeta: {
@@ -195,6 +200,7 @@ export class IngestionService {
       sourceKey: string;
       dedupeHash: string;
       parsed: IngestResult;
+      rawText: string;
       institutionCode: string | null;
       fallbackDescription: string;
       parsedMeta: Record<string, unknown>;
@@ -265,12 +271,105 @@ export class IngestionService {
 
     const occurredAt = extraction.occurredAt ?? new Date();
     const description = extraction.merchant ?? input.fallbackDescription;
+    const notificationPostTime =
+      typeof input.parsedMeta.postTime === 'string' ? input.parsedMeta.postTime : '';
     const sourceReference =
       typeof input.parsedMeta.notificationKeyHash === 'string'
-        ? input.parsedMeta.notificationKeyHash
+        ? `${input.parsedMeta.notificationKeyHash}:${notificationPostTime}`
         : typeof input.parsedMeta.messageId === 'string'
           ? input.parsedMeta.messageId
           : null;
+    const sourceOrigin =
+      typeof input.parsedMeta.packageName === 'string'
+        ? input.parsedMeta.packageName
+        : typeof input.parsedMeta.senderDomain === 'string'
+          ? input.parsedMeta.senderDomain
+          : null;
+
+    // Internal transfer detection: when both the source and destination accounts
+    // belong to the user, store a transfer draft instead of a plain expense/income.
+    if (extraction.direction === 'INCOME' || extraction.direction === 'EXPENSE') {
+      const activeAccounts = await tx.account.findMany({
+        where: { userId, status: 'ACTIVE' },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      });
+      const transfer = detectInternalTransfer({
+        text: input.rawText,
+        direction: extraction.direction,
+        sourceAccount: account,
+        accounts: activeAccounts,
+      });
+      if (transfer) {
+        const existingDraft = await this.findPendingTransferDraft(tx, userId, {
+          amountMinor: BigInt(extraction.amountMinor),
+          occurredAt,
+          fromAccountId: transfer.fromAccount.id,
+          toAccountId: transfer.toAccount.id,
+          sourceOrigin,
+          sourceReference,
+        });
+        if (existingDraft) {
+          await this.mergeEventIntoTransaction(tx, userId, baseEvent, existingDraft, {
+            description: transfer.description,
+            sourceReference,
+            extraction,
+          });
+          return {
+            eventId,
+            status: 'MERGED',
+            eventStatus: IngestionStatus.MERGED,
+            transaction: this.presentTransaction(await this.reloadTransaction(tx, existingDraft.id)),
+            merged: true,
+            message: 'Transfer notification matched the same pending transfer draft.',
+          };
+        }
+
+        const createdTransferDraft = await this.transactions.createInTransaction(tx, userId, {
+          accountId: transfer.fromAccount.id,
+          type: TransactionType.EXPENSE,
+          amountMinor: extraction.amountMinor,
+          currency: transfer.fromAccount.currency,
+          occurredAt,
+          description: transfer.description,
+          status: TransactionStatus.PENDING_REVIEW,
+          source: SOURCE_OF[input.source],
+          sourceIntegrationId: input.sourceIntegrationId ?? null,
+          sourceReference,
+          extractionConfidence: extraction.aggregateConfidence,
+          extractionMetadata: {
+            ...input.parsedMeta,
+            confidence: extraction.confidence,
+            aggregateConfidence: extraction.aggregateConfidence,
+            reason: input.parsed.reason ?? null,
+            directionHint: 'TRANSFER',
+            detectedTransfer: true,
+            transferFromAccountId: transfer.fromAccount.id,
+            transferToAccountId: transfer.toAccount.id,
+            transferFromName: transfer.fromAccount.name,
+            transferToName: transfer.toAccount.name,
+          },
+        });
+        const transferEvent = await tx.ingestionEvent.create({
+          data: {
+            ...baseEvent,
+            processingStatus: IngestionStatus.NEEDS_REVIEW,
+            transactionId: createdTransferDraft.id,
+            errorCode: input.parsed.reason ?? 'TRANSFER_DETECTED',
+            processedAt: new Date(),
+          },
+        });
+        return {
+          eventId: transferEvent.id,
+          status: 'PENDING_REVIEW',
+          eventStatus: transferEvent.processingStatus,
+          transaction: this.presentTransaction(
+            await this.reloadTransaction(tx, createdTransferDraft.id),
+          ),
+          merged: false,
+          message: `Internal transfer detected (${transfer.description}); confirm both accounts before posting.`,
+        };
+      }
+    }
 
     const duplicate = await this.findBestDuplicate(tx, userId, {
       account,
@@ -279,6 +378,7 @@ export class IngestionService {
       occurredAt,
       description,
       sourceReference,
+      source: SOURCE_OF[input.source],
     });
 
     const exactThreshold = this.config.get<number>('ingestion.duplicateExactThreshold') ?? 0.9;
@@ -286,9 +386,9 @@ export class IngestionService {
     const isStrong = duplicate && (duplicate.score >= exactThreshold || duplicate.referenceExact);
     const isAmbiguous = duplicate && !isStrong && duplicate.score >= reviewThreshold;
 
-    // Strong match, or any match to an existing pending-review transaction:
-    // attach this source event to the canonical transaction without adding a row.
-    if (duplicate && (isStrong || duplicate.transaction.status === TransactionStatus.PENDING_REVIEW)) {
+    // Strong match from another source (e.g. email + notification for the same
+    // payment): attach this source event to the canonical transaction.
+    if (duplicate && isStrong) {
       await this.mergeEventIntoTransaction(tx, userId, baseEvent, duplicate.transaction, {
         description,
         sourceReference,
@@ -384,8 +484,10 @@ export class IngestionService {
       };
     }
 
-    const autoPost = input.parsed.status === 'POSTED';
-    const status = autoPost ? TransactionStatus.POSTED : TransactionStatus.PENDING_REVIEW;
+    // Every new notification/email capture waits in "Perlu Ditinjau" until the
+    // user confirms it, even when the parser is highly confident. Nothing is
+    // auto-posted into balances or budgets without explicit confirmation.
+    const status = TransactionStatus.PENDING_REVIEW;
     const created = await this.transactions.createInTransaction(tx, userId, {
       accountId: account.id,
       type,
@@ -405,31 +507,25 @@ export class IngestionService {
         reason: input.parsed.reason ?? null,
         directionHint: extraction.direction,
       },
-      ...(status === TransactionStatus.POSTED
-        ? {}
-        : {
-            duplicateOfTransactionId: duplicate?.transaction.id ?? null,
-          }),
+      duplicateOfTransactionId: duplicate?.transaction.id ?? null,
     });
     const event = await tx.ingestionEvent.create({
       data: {
         ...baseEvent,
-        processingStatus: autoPost ? IngestionStatus.POSTED : IngestionStatus.NEEDS_REVIEW,
+        processingStatus: IngestionStatus.NEEDS_REVIEW,
         transactionId: created.id,
-        errorCode: autoPost ? null : input.parsed.reason ?? 'LOW_CONFIDENCE',
+        errorCode: input.parsed.reason ?? 'PENDING_CONFIRMATION',
         processedAt: new Date(),
       },
     });
     return {
       eventId: event.id,
-      status: autoPost ? 'POSTED' : 'PENDING_REVIEW',
+      status: 'PENDING_REVIEW',
       eventStatus: event.processingStatus,
       transaction: this.presentTransaction(await this.reloadTransaction(tx, created.id)),
       merged: false,
       ...(duplicate ? { duplicateScore: duplicate.score } : {}),
-      message: autoPost
-        ? 'Transaction posted automatically from extraction.'
-        : 'Extraction needs review before posting.',
+      message: 'Extraction is waiting for user confirmation before posting.',
     };
   }
 
@@ -443,6 +539,7 @@ export class IngestionService {
       occurredAt: Date;
       description: string;
       sourceReference: string | null;
+      source: TransactionSource;
     },
   ): Promise<
     | {
@@ -491,7 +588,14 @@ export class IngestionService {
           institutionCode: row.account.institutionCode,
           sourceReference: row.sourceReference,
         }, hours * 60);
-        return result ? { row, ...result } : null;
+        if (!result) return null;
+        // Two separate notifications/emails from the SAME source for the same
+        // amount within minutes can be two legitimate payments (e.g. paying a
+        // friend twice). Only merge same-source rows when the source reference
+        // is genuinely identical; cross-source matching (email + notification)
+        // still uses the similarity score.
+        if (row.source === input.source && !result.referenceExact) return null;
+        return { row, ...result };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.score - a.score);
@@ -507,6 +611,59 @@ export class IngestionService {
         status: item.row.status,
       })),
     };
+  }
+
+  private async findPendingTransferDraft(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    input: {
+      amountMinor: bigint;
+      occurredAt: Date;
+      fromAccountId: string;
+      toAccountId: string;
+      sourceOrigin: string | null;
+      sourceReference: string | null;
+    },
+  ): Promise<Transaction | null> {
+    const hours = this.config.get<number>('ingestion.crossSourceWindowHours') ?? 24;
+    const windowMs = hours * 3_600_000;
+    const rows = await tx.transaction.findMany({
+      where: {
+        userId,
+        status: TransactionStatus.PENDING_REVIEW,
+        amountMinor: input.amountMinor,
+        occurredAt: {
+          gte: new Date(input.occurredAt.getTime() - windowMs),
+          lte: new Date(input.occurredAt.getTime() + windowMs),
+        },
+      },
+      orderBy: { occurredAt: 'desc' },
+    });
+    for (const row of rows) {
+      const meta = (row.extractionMetadata ?? {}) as Record<string, unknown>;
+      if (meta.directionHint !== 'TRANSFER') continue;
+      const from = typeof meta.transferFromAccountId === 'string' ? meta.transferFromAccountId : '';
+      const to = typeof meta.transferToAccountId === 'string' ? meta.transferToAccountId : '';
+      const samePair =
+        (from === input.fromAccountId && to === input.toAccountId) ||
+        (from === input.toAccountId && to === input.fromAccountId);
+      if (!samePair) continue;
+      const existingOrigin =
+        typeof meta.packageName === 'string'
+          ? meta.packageName
+          : typeof meta.senderDomain === 'string'
+            ? meta.senderDomain
+            : null;
+      // Same app sending a second notification is a new transfer event; only
+      // merge the opposite-side notification/email for the same movement.
+      if (existingOrigin && input.sourceOrigin && existingOrigin === input.sourceOrigin) {
+        if (!row.sourceReference || !input.sourceReference || row.sourceReference !== input.sourceReference) {
+          continue;
+        }
+      }
+      return row;
+    }
+    return null;
   }
 
   private async mergeEventIntoTransaction(

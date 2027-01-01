@@ -14,35 +14,24 @@ import { ConfigService } from '@nestjs/config';
 import { Errors } from '../../common/errors';
 import { newId } from '../../common/utils/id';
 import { normalizeMerchantKey } from '../../common/utils/merchant';
+import {
+  TRANSACTION_PUBLIC_INCLUDE,
+  presentTransactionRow,
+} from '../../common/utils/transaction-presenter';
 import { CategoriesService } from '../categories/categories.service';
 import { CategorizationService, CategorizationResult } from '../categories/categorization.service';
 import { LedgerService, transactionEffect } from '../ledger/ledger.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ConfirmTransactionDto,
+  ConfirmTransferDto,
   CreateTransactionDto,
   UpdateTransactionCategoryDto,
   UpdateTransactionDto,
 } from './dto/transactions.dto';
+import { TransfersService } from './transfers.service';
 
-const TRANSACTION_INCLUDE = {
-  account: {
-    select: {
-      id: true,
-      name: true,
-      type: true,
-      currency: true,
-      currentBalanceMinor: true,
-      status: true,
-      color: true,
-      icon: true,
-      institutionCode: true,
-    },
-  },
-  category: {
-    select: { id: true, name: true, type: true, icon: true, color: true },
-  },
-} satisfies Prisma.TransactionInclude;
+const TRANSACTION_INCLUDE = TRANSACTION_PUBLIC_INCLUDE;
 
 type TransactionWithRelations = Prisma.TransactionGetPayload<{ include: typeof TRANSACTION_INCLUDE }>;
 
@@ -75,6 +64,7 @@ export class TransactionsService {
     private readonly categories: CategoriesService,
     private readonly categorization: CategorizationService,
     private readonly config: ConfigService,
+    private readonly transfers: TransfersService,
   ) {}
 
   async create(userId: string, dto: CreateTransactionDto) {
@@ -309,7 +299,7 @@ export class TransactionsService {
     const hasMore = rows.length > limit;
     const pageRows = hasMore ? rows.slice(0, limit) : rows;
     return {
-      data: pageRows.map((row) => this.present(row)),
+      data: await this.presentRowsWithCounterparts(userId, pageRows),
       page: { nextCursor: hasMore ? pageRows[pageRows.length - 1].id : null },
     };
   }
@@ -320,8 +310,11 @@ export class TransactionsService {
       include: { ...TRANSACTION_INCLUDE, attachments: { where: { deletedAt: null } } },
     });
     if (!row) throw Errors.notFound('Transaction not found');
+    const counterpart = row.transferGroupId
+      ? await this.findTransferCounterpart(userId, row.id, row.transferGroupId)
+      : null;
     return {
-      ...this.present(row),
+      ...this.present(row, counterpart),
       attachments: row.attachments.map((attachment) => ({
         id: attachment.id,
         mimeType: attachment.mimeType,
@@ -341,10 +334,19 @@ export class TransactionsService {
         throw Errors.conflict('Voided transactions cannot be edited', 'TRANSACTION_VOIDED');
       }
       if (existing.type === TransactionType.TRANSFER_IN || existing.type === TransactionType.TRANSFER_OUT) {
-        throw Errors.unprocessable(
-          'TRANSFER_EDIT_NOT_ALLOWED',
-          'Transfers are edited by voiding and creating a new transfer pair',
-        );
+        if (dto.accountId && dto.accountId !== existing.accountId) {
+          throw Errors.unprocessable(
+            'TRANSFER_ACCOUNT_CHANGE_NOT_ALLOWED',
+            'Transfer accounts cannot be changed; void the transfer and create a new one',
+          );
+        }
+        if (dto.type && dto.type !== existing.type) {
+          throw Errors.unprocessable(
+            'TRANSFER_TYPE_CHANGE_NOT_ALLOWED',
+            'Transfers cannot be converted to income or expense; void the transfer instead',
+          );
+        }
+        return this.updateTransferInTransaction(tx, userId, existing, dto);
       }
       const newType = dto.type ?? existing.type;
       if (newType !== TransactionType.INCOME && newType !== TransactionType.EXPENSE) {
@@ -467,6 +469,96 @@ export class TransactionsService {
     });
   }
 
+  private async updateTransferInTransaction(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    existing: Transaction,
+    dto: UpdateTransactionDto,
+  ) {
+    const occurredAt = dto.occurredAt ? new Date(dto.occurredAt) : existing.occurredAt;
+    if (Number.isNaN(occurredAt.getTime())) throw Errors.validation('occurredAt is not a valid timestamp');
+    const amountMinor = BigInt(dto.amountMinor ?? Number(existing.amountMinor));
+    const rows = existing.transferGroupId
+      ? await tx.transaction.findMany({
+          where: {
+            userId,
+            transferGroupId: existing.transferGroupId,
+            status: { not: TransactionStatus.VOIDED },
+          },
+        })
+      : [existing];
+    if (existing.transferGroupId && rows.length < 2) {
+      throw Errors.conflict('Transfer pair is incomplete; void it instead', 'TRANSFER_INCOMPLETE');
+    }
+    const accountIds = [...new Set(rows.map((row) => row.accountId))].sort();
+    for (const accountId of accountIds) {
+      const account = await this.ledger.lockAccount(tx, userId, accountId);
+      if (occurredAt.getTime() < account.initialBalanceDate.getTime()) {
+        throw Errors.unprocessable(
+          'TRANSACTION_BEFORE_INITIAL_BALANCE',
+          'occurredAt is before the account initial balance date; adjust the initial balance/date first',
+        );
+      }
+    }
+
+    const nextDescription = dto.description !== undefined ? dto.description : existing.description;
+    const nextNotes = dto.notes !== undefined ? dto.notes : existing.notes;
+    if (existing.transferGroupId) {
+      await tx.transaction.updateMany({
+        where: {
+          userId,
+          transferGroupId: existing.transferGroupId,
+          status: { not: TransactionStatus.VOIDED },
+        },
+        data: {
+          amountMinor,
+          occurredAt,
+          description: nextDescription,
+          notes: nextNotes,
+        },
+      });
+    } else {
+      await tx.transaction.update({
+        where: { id: existing.id },
+        data: { amountMinor, occurredAt, description: nextDescription, notes: nextNotes },
+      });
+    }
+
+    for (const accountId of accountIds) {
+      await this.ledger.recalculateAccount(tx, userId, accountId);
+    }
+    const updatedRows = existing.transferGroupId
+      ? await tx.transaction.findMany({
+          where: { userId, transferGroupId: existing.transferGroupId, status: { not: TransactionStatus.VOIDED } },
+        })
+      : [await tx.transaction.findUniqueOrThrow({ where: { id: existing.id } })];
+    for (const row of updatedRows) {
+      await this.ledger.writeTransactionAudit(
+        tx,
+        userId,
+        row.id,
+        TransactionAuditAction.UPDATED,
+        {
+          amountMinor: existing.amountMinor.toString(),
+          occurredAt: existing.occurredAt,
+          description: existing.description,
+          notes: existing.notes,
+        },
+        {
+          amountMinor: row.amountMinor.toString(),
+          occurredAt: row.occurredAt,
+          description: row.description,
+          notes: row.notes,
+        },
+      );
+    }
+    const refreshed = await this.reload(tx, existing.id);
+    const counterpart = refreshed.transferGroupId
+      ? await this.findTransferCounterpart(userId, refreshed.id, refreshed.transferGroupId)
+      : null;
+    return this.present(refreshed, counterpart);
+  }
+
   async updateCategory(userId: string, id: string, dto: UpdateTransactionCategoryDto) {
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.transaction.findFirst({ where: { id, userId } });
@@ -522,14 +614,16 @@ export class TransactionsService {
       this.assertOccurredAt(account.initialBalanceDate, occurredAt);
       this.assertCurrency(account.currency, existing.currency);
 
+      const typeChanged = newType !== existing.type;
+      const nextDescription = dto.description ?? existing.description ?? undefined;
       let categorization: CategorizationResult;
-      if (dto.categoryId !== undefined) {
+      if (dto.categoryId) {
         categorization = await this.resolveCategorization(tx, userId, {
           type: newType,
-          description: dto.description ?? existing.description ?? undefined,
+          description: nextDescription,
           categoryId: dto.categoryId,
         });
-      } else if (existing.categoryId && newType === existing.type) {
+      } else if (existing.categoryId && !typeChanged) {
         categorization = {
           categoryId: existing.categoryId,
           source: existing.categorizationSource,
@@ -537,11 +631,20 @@ export class TransactionsService {
           uncategorized: false,
         };
       } else {
+        // Auto-fill with the predicted category for the final type/description.
+        // A category from the previous type must never carry over after a type change.
         categorization = await this.resolveCategorization(tx, userId, {
           type: newType,
-          description: dto.description ?? existing.description ?? undefined,
+          description: nextDescription,
           categoryId: undefined,
         });
+      }
+
+      if (!categorization.categoryId) {
+        throw Errors.unprocessable(
+          'CATEGORY_REQUIRED',
+          'Pilih kategori terlebih dahulu sebelum mengonfirmasi transaksi',
+        );
       }
 
       const updated = await tx.transaction.update({
@@ -551,21 +654,21 @@ export class TransactionsService {
           type: newType,
           amountMinor: newAmount,
           occurredAt,
-          ...(dto.categoryId !== undefined || !existing.categoryId
-            ? {
-                categoryId: categorization.categoryId,
-                categorizationSource: categorization.source ?? undefined,
-                categorizationConfidence:
-                  categorization.confidence === null ? null : new Prisma.Decimal(categorization.confidence),
-                uncategorized: categorization.uncategorized,
-              }
-            : {}),
+          categoryId: categorization.categoryId,
+          categorizationSource: categorization.source ?? undefined,
+          categorizationConfidence:
+            categorization.confidence === null ? null : new Prisma.Decimal(categorization.confidence),
+          uncategorized: false,
           ...(dto.description !== undefined ? { description: dto.description } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
           status: TransactionStatus.POSTED,
           postedAt: new Date(),
         },
       });
+
+      if (dto.categoryId && dto.categoryId !== existing.categoryId) {
+        await this.recordCategoryFeedback(tx, userId, existing, dto.categoryId, nextDescription ?? null);
+      }
 
       if (newAccountId !== existing.accountId) {
         await this.ledger.recalculateAccount(tx, userId, existing.accountId);
@@ -594,6 +697,53 @@ export class TransactionsService {
         },
       );
       return this.present(await this.reload(tx, id));
+    });
+  }
+
+  /** Confirms a PENDING_REVIEW transfer draft as a real paired transfer. */
+  async confirmTransfer(userId: string, id: string, dto: ConfirmTransferDto) {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.transaction.findFirst({ where: { id, userId } });
+      if (!existing) throw Errors.notFound('Transaction not found');
+      if (existing.status !== TransactionStatus.PENDING_REVIEW) {
+        throw Errors.conflict('Only PENDING_REVIEW transactions can be confirmed', 'TRANSACTION_NOT_PENDING');
+      }
+      // Claim the draft atomically so concurrent confirms cannot create two pairs.
+      const claimed = await tx.transaction.updateMany({
+        where: { id, userId, status: TransactionStatus.PENDING_REVIEW },
+        data: { status: TransactionStatus.VOIDED, voidedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw Errors.conflict('Only PENDING_REVIEW transactions can be confirmed', 'TRANSACTION_NOT_PENDING');
+      }
+      const transfer = await this.transfers.createInTransaction(tx, userId, {
+        fromAccountId: dto.fromAccountId,
+        toAccountId: dto.toAccountId,
+        amountMinor: dto.amountMinor,
+        occurredAt: dto.occurredAt,
+        description: dto.description ?? existing.description ?? undefined,
+        notes: dto.notes ?? existing.notes ?? undefined,
+      });
+      await this.ledger.writeTransactionAudit(
+        tx,
+        userId,
+        id,
+        TransactionAuditAction.CONFIRMED,
+        {
+          status: existing.status,
+          amountMinor: existing.amountMinor.toString(),
+          accountId: existing.accountId,
+          type: existing.type,
+        },
+        {
+          status: TransactionStatus.VOIDED,
+          transferGroupId: transfer.transferGroupId,
+          fromAccountId: dto.fromAccountId,
+          toAccountId: dto.toAccountId,
+          amountMinor: String(dto.amountMinor),
+        },
+      );
+      return { ...transfer, draftTransactionId: id };
     });
   }
 
@@ -867,37 +1017,79 @@ export class TransactionsService {
     return tx.transaction.findUniqueOrThrow({ where: { id }, include: TRANSACTION_INCLUDE });
   }
 
-  present(row: TransactionWithRelations) {
-    return {
-      id: row.id,
-      accountId: row.accountId,
-      type: row.type,
-      amountMinor: row.amountMinor,
-      currency: row.currency,
-      occurredAt: row.occurredAt,
-      description: row.description,
-      notes: row.notes,
-      categoryId: row.categoryId,
-      status: row.status,
-      source: row.source,
-      transferGroupId: row.transferGroupId,
-      sourceIntegrationId: row.sourceIntegrationId,
-      sourceReference: row.sourceReference,
-      extractionConfidence: row.extractionConfidence,
-      extractionMetadata: row.extractionMetadata,
-      categorizationSource: row.categorizationSource,
-      categorizationConfidence: row.categorizationConfidence,
-      uncategorized: row.uncategorized,
-      duplicateOfTransactionId: row.duplicateOfTransactionId,
-      clientMutationId: row.clientMutationId,
-      postedAt: row.postedAt,
-      voidedAt: row.voidedAt,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-      account: row.account,
-      category: row.category,
-      accountBalanceMinor: row.account.currentBalanceMinor,
-    };
+  private async findTransferCounterpart(
+    userId: string,
+    transactionId: string,
+    transferGroupId: string,
+  ) {
+    const sibling = await this.prisma.transaction.findFirst({
+      where: {
+        userId,
+        transferGroupId,
+        id: { not: transactionId },
+        status: { not: TransactionStatus.VOIDED },
+      },
+      include: { account: { select: { id: true, name: true, type: true } } },
+    });
+    if (!sibling) return null;
+    return { id: sibling.account.id, name: sibling.account.name, type: sibling.account.type };
+  }
+
+  private async presentRowsWithCounterparts(
+    userId: string,
+    rows: TransactionWithRelations[],
+  ) {
+    const transferGroupIds = [
+      ...new Set(
+        rows
+          .map((row) => row.transferGroupId)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
+    const counterpartByTransaction = new Map<
+      string,
+      { id: string; name: string; type: string | null }
+    >();
+    if (transferGroupIds.length > 0) {
+      const siblings = await this.prisma.transaction.findMany({
+        where: {
+          userId,
+          transferGroupId: { in: transferGroupIds },
+          status: { not: TransactionStatus.VOIDED },
+        },
+        include: { account: { select: { id: true, name: true, type: true } } },
+      });
+      const rowsByGroup = new Map<string, typeof siblings>();
+      for (const sibling of siblings) {
+        if (!sibling.transferGroupId) continue;
+        const list = rowsByGroup.get(sibling.transferGroupId) ?? [];
+        list.push(sibling);
+        rowsByGroup.set(sibling.transferGroupId, list);
+      }
+      for (const row of rows) {
+        if (!row.transferGroupId) continue;
+        const sibling = (rowsByGroup.get(row.transferGroupId) ?? []).find(
+          (candidate) => candidate.id !== row.id,
+        );
+        if (sibling) {
+          counterpartByTransaction.set(row.id, {
+            id: sibling.account.id,
+            name: sibling.account.name,
+            type: sibling.account.type,
+          });
+        }
+      }
+    }
+    return rows.map((row) =>
+      this.present(row, row.transferGroupId ? counterpartByTransaction.get(row.id) ?? null : null),
+    );
+  }
+
+  present(
+    row: TransactionWithRelations,
+    transferCounterpart: { id: string; name: string; type: string | null } | null = null,
+  ) {
+    return presentTransactionRow(row, transferCounterpart);
   }
 
   /** Generates a UUID v7 for transfer groups / new records. */

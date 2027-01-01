@@ -18,9 +18,12 @@ import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.Icons
 import id.habung.app.ui.common.MATCH
 import id.habung.app.ui.common.TxFormat
+import id.habung.app.ui.common.PendingReviewUi
+import id.habung.app.ui.common.ReviewBundle
 import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
 import id.habung.app.ui.common.WaveHeroView
+import id.habung.app.ui.pages.finance.RoutineDetailPage
 import id.habung.app.ui.pages.finance.RoutineFormPage
 import id.habung.app.ui.pages.finance.RoutineReminderPage
 import id.habung.app.ui.sheets.ActivityFilter
@@ -44,13 +47,6 @@ class ActivityFragment : BasePageFragment() {
     private var accountsLoaded = false
     private var requestSerial = 0
 
-    // "Perlu Ditinjau" (auto-detected draft review) state.
-    private var reviewExpandedId: String? = null
-    private var reviewItems: JSONArray = JSONArray()
-    private var reviewAccounts: List<Pair<String, String>> = emptyList()
-    private var reviewCategories: List<Triple<String, String, String>> = emptyList()
-    private var reviewBody: LinearLayout? = null
-    private var reviewSerial = 0
 
     override fun chrome(): Chrome = Chrome.MAIN
     override fun navTab(): String = "activity"
@@ -60,6 +56,7 @@ class ActivityFragment : BasePageFragment() {
         if (!initialApplied) {
             initialApplied = true
             mode = host.activityInitialTab
+            host.activityInitialTab = "transactions"
             // Coming from "Detail akun" -> Aktivitas: start with the account filter applied.
             host.consumePendingActivityAccount()?.let { (id, name) ->
                 mode = "transactions"
@@ -368,7 +365,13 @@ class ActivityFragment : BasePageFragment() {
         val col = k.column()
         val title = Ui.optString(tx, "description").ifBlank { Ui.optString(cat, "name").orEmpty().ifBlank { "Transaksi" } }
         col.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1))
-        val sub = TxFormat.subtitle(type, Ui.optString(acc, "name"), Ui.optString(cat, "name")?.takeIf { it.isNotBlank() })
+        val counterpartName = Ui.optString(tx.optJSONObject("transferCounterpart"), "name")
+        val sub = if (counterpartName.isNotBlank() && type.uppercase().startsWith("TRANSFER")) {
+            val own = Ui.optString(acc, "name")
+            if (type.uppercase() == "TRANSFER_OUT") "$own → $counterpartName" else "$counterpartName → $own"
+        } else {
+            TxFormat.subtitle(type, Ui.optString(acc, "name"), Ui.optString(cat, "name")?.takeIf { it.isNotBlank() })
+        }
         col.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
         row.addView(col, k.lp(0, WRAP, 1f))
         row.addView(
@@ -415,41 +418,6 @@ class ActivityFragment : BasePageFragment() {
     }
 
     // ---------------- Perlu Ditinjau tab ----------------
-    private fun reviewHeading(direction: String, desc: String): String = when {
-        direction == "TRANSFER" -> "Transfer terdeteksi"
-        desc.isBlank() -> "Transaksi terdeteksi"
-        desc.startsWith("Transaksi", ignoreCase = true) -> desc
-        else -> "Transaksi $desc"
-    }
-
-    private fun reviewDateText(iso: String): String {
-        return try {
-            val zoned = Instant.parse(iso).atZone(ZoneId.systemDefault())
-            DateTimeFormatter.ofPattern("d MMM yyyy • HH.mm", Locale("id", "ID")).format(zoned)
-        } catch (_: Exception) {
-            Ui.formatDate(iso)
-        }
-    }
-
-    private fun parseReviewCategories(res: id.habung.app.data.ApiResult): List<Triple<String, String, String>> {
-        if (!res.ok) return emptyList()
-        val out = ArrayList<Triple<String, String, String>>()
-        try {
-            val root = res.body.trim()
-            val arr = if (root.startsWith("[")) JSONArray(root) else res.jsonObject().optJSONArray("data") ?: JSONArray()
-            for (i in 0 until arr.length()) {
-                val c = arr.optJSONObject(i) ?: continue
-                if (c.optString("status", "ACTIVE").uppercase() == "ARCHIVED") continue
-                val cid = Ui.optString(c, "id")
-                if (cid.isBlank()) continue
-                val type = if (c.optString("type").uppercase() == "INCOME") "INCOME" else "EXPENSE"
-                out.add(Triple(cid, Ui.optString(c, "name").ifBlank { "Kategori" }, type))
-            }
-        } catch (_: Exception) {
-        }
-        return out
-    }
-
     private fun loadReview() {
         val serial = ++requestSerial
         val (scroll, col) = bareScroll(150, 16)
@@ -463,40 +431,25 @@ class ActivityFragment : BasePageFragment() {
         bodyHolder.addView(k.skeletonCard(1), k.lp(MATCH, WRAP, mt = 10))
         col.addView(bodyHolder, k.lp(MATCH, WRAP, mt = 16))
         attachRoot(scroll)
-        reviewBody = bodyHolder
 
-        apiGet("/transactions", mapOf("status" to "PENDING_REVIEW", "limit" to "100")) { res ->
+        apiGet("/transactions/review", emptyMap(), useCache = false) { res ->
             if (serial != requestSerial || mode != "review") return@apiGet
+            bodyHolder.removeAllViews()
             if (!res.ok) {
-                bodyHolder.removeAllViews()
-                bodyHolder.addView(errorCard(apiError(res)) { reload() }, k.lp(MATCH, WRAP))
+                bodyHolder.addView(errorCard(apiError(res)) { reload() }, k.lp(MATCH, WRAP, mt = 16))
                 return@apiGet
             }
-            val items = try {
-                res.jsonObject().optJSONArray("data") ?: JSONArray()
-            } catch (_: Exception) {
-                JSONArray()
+            val bundle = PendingReviewUi.parseBundle(res)
+            if (bundle == null) {
+                bodyHolder.addView(k.text("Data perlu ditinjau tidak dapat dibaca.", 13f, k.MUTED), k.lp(MATCH, WRAP, mt = 16))
+                return@apiGet
             }
-            apiGet("/accounts", mapOf("limit" to "100")) { accRes ->
-                if (serial != requestSerial || mode != "review") return@apiGet
-                val accs = parseAccounts(accRes)
-                apiGet("/categories", emptyMap()) { catRes ->
-                    if (serial != requestSerial || mode != "review") return@apiGet
-                    reviewItems = items
-                    reviewAccounts = accs
-                    reviewCategories = parseReviewCategories(catRes)
-                    val ids = (0 until items.length()).map { Ui.optString(items.optJSONObject(it), "id") }
-                    if (reviewExpandedId == null || reviewExpandedId !in ids) reviewExpandedId = ids.firstOrNull()
-                    renderReview(bodyHolder)
-                }
-            }
+            renderReview(bodyHolder, bundle)
         }
     }
 
-    private fun renderReview(body: LinearLayout) {
-        body.removeAllViews()
-        val items = reviewItems
-        val count = items.length()
+    private fun renderReview(body: LinearLayout, bundle: ReviewBundle) {
+        val count = bundle.items.size
 
         // notice banner
         val banner = k.row(Gravity.CENTER_VERTICAL)
@@ -512,9 +465,9 @@ class ActivityFragment : BasePageFragment() {
         )
         bCol.addView(
             k.text(
-                if (count > 0) "Cek dan lengkapi detail sebelum dicatat."
+                if (count > 0) "Centang untuk langsung mencatat, atau klik silang untuk memperbaiki detail."
                 else "Semua transaksi otomatis sudah ditinjau.",
-                11.5f, k.MUTED,
+                11.5f, k.MUTED, lineMult = 1.3f,
             ),
             k.lp(MATCH, WRAP, mt = 2),
         )
@@ -538,338 +491,12 @@ class ActivityFragment : BasePageFragment() {
         }
 
         body.addView(k.label("PERLU DITINJAU", k.PRIMARY, 11f), k.lp(MATCH, WRAP, mt = 18, mb = 10))
-        for (i in 0 until count) {
-            val tx = items.optJSONObject(i) ?: continue
-            val id = Ui.optString(tx, "id")
-            val card = if (id == reviewExpandedId) reviewExpandedCard(tx) else reviewCollapsedCard(tx)
-            body.addView(card, k.lp(MATCH, WRAP, mb = 12))
+        bundle.items.forEachIndexed { idx, tx ->
+            body.addView(
+                PendingReviewUi.compactCard(host, tx, bundle.accounts, bundle.categories),
+                k.lp(MATCH, WRAP, mb = 12),
+            )
         }
-    }
-
-    private fun reviewCollapsedCard(tx: JSONObject): LinearLayout {
-        val id = Ui.optString(tx, "id")
-        val desc = Ui.optString(tx, "description")
-        val meta = tx.optJSONObject("extractionMetadata")
-        val dirHint = Ui.optString(meta, "directionHint").uppercase()
-        val type = Ui.optString(tx, "type").uppercase()
-        val direction = when {
-            dirHint == "TRANSFER" || type.startsWith("TRANSFER") -> "TRANSFER"
-            dirHint == "INCOME" || type == "INCOME" -> "INCOME"
-            else -> "EXPENSE"
-        }
-        val amount = tx.optLong("amountMinor", 0L)
-        val reason = Ui.optString(meta, "reason").uppercase()
-        val subtitle = if (reason == "LOW_CONFIDENCE" || desc.isBlank() || amount <= 0L) {
-            "Nama dan nominal belum jelas"
-        } else {
-            "Perlu dikonfirmasi sebelum dicatat"
-        }
-        val card = k.card(20f, k.WHITE, 14, 14, k.LINE)
-        val row = k.row(Gravity.CENTER_VERTICAL)
-        row.addView(k.iconTile(R.drawable.ic_bell, k.SOFT, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
-        val col = k.column()
-        col.addView(k.text(reviewHeading(direction, desc), 14.5f, k.INK, "bold", maxLines = 1))
-        col.addView(k.text(subtitle, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
-        row.addView(col, k.lp(0, WRAP, 1f))
-        row.addView(k.icon(R.drawable.ic_chevron_right, 18, k.MUTED), k.lp(k.dp(18), k.dp(18), ml = 8))
-        card.addView(row, MATCH, WRAP)
-        card.isClickable = true
-        card.setOnClickListener {
-            reviewExpandedId = id
-            reviewBody?.let { if (alive) renderReview(it) }
-        }
-        return card
-    }
-
-    private fun reviewExpandedCard(tx: JSONObject): LinearLayout {
-        val id = Ui.optString(tx, "id")
-        val desc = Ui.optString(tx, "description")
-        val type = Ui.optString(tx, "type").uppercase()
-        val meta = tx.optJSONObject("extractionMetadata")
-        val dirHint = Ui.optString(meta, "directionHint").uppercase()
-        val originalAmount = tx.optLong("amountMinor", 0L)
-        val occurredAt = Ui.optString(tx, "occurredAt").ifBlank { Ui.nowIso() }
-        val txCategoryId = Ui.optString(tx, "categoryId")
-        val txAccountId = Ui.optString(tx, "accountId")
-
-        var direction = when {
-            dirHint == "TRANSFER" || type.startsWith("TRANSFER") -> "TRANSFER"
-            dirHint == "INCOME" || type == "INCOME" -> "INCOME"
-            else -> "EXPENSE"
-        }
-        val accOpts = reviewAccounts.map { it.first to it.second }
-        var fromId: String? = txAccountId.takeIf { c -> accOpts.any { it.first == c } } ?: accOpts.firstOrNull()?.first
-        var toId: String? = accOpts.firstOrNull { it.first != fromId }?.first ?: accOpts.firstOrNull()?.first
-        var categoryId: String? = txCategoryId.takeIf { it.isNotBlank() }
-        var amountValue: Long = originalAmount
-        // Keep the two-column layout from the design on regular phones, but stack fields on very
-        // narrow screens or with large system fonts so inputs stay readable.
-        val stackColumns = k.screenWidthDp() < 340 || k.ctx.resources.configuration.fontScale > 1.18f
-
-        val card = k.card(20f, k.WHITE, 14, 14, k.LINE)
-
-        val dynHolder = k.column()
-
-        fun label(t: String) = k.text(t, 12.5f, k.INK, "bold")
-        fun renderDynamic() {
-            dynHolder.removeAllViews()
-
-            // Row: Nominal | Kategori
-            val colNom = k.column()
-            colNom.addView(label("Nominal"))
-            val amountBox = k.groupedAmountField(amountValue, onText = { amountValue = it })
-            colNom.addView(amountBox.root, k.lp(MATCH, WRAP, mt = 6))
-            val colCat = k.column()
-            colCat.addView(label("Kategori"))
-            if (direction == "TRANSFER") {
-                val catStatic = k.row(Gravity.CENTER_VERTICAL, k.WHITE, 16, 0, 14f)
-                catStatic.background = k.shape(k.WHITE, 14f, k.LINE, 1f)
-                catStatic.minimumHeight = k.dp(50)
-                catStatic.addView(k.text("Transfer antar akun", 13f, k.INK, "regular", maxLines = 1), 0, WRAP, 1f)
-                catStatic.addView(k.icon(R.drawable.ic_chevron_down, 18, k.PRIMARY), k.lp(k.dp(18), k.dp(18)))
-                colCat.addView(catStatic, k.lp(MATCH, WRAP, mt = 6))
-            } else {
-                val opts = reviewCategories.filter { it.third == direction }.map { it.first to Icons.categoryShort(it.second) }
-                val picker = k.picker("Pilih kategori", "Kategori")
-                picker.valueView.textSize = 13f
-                picker.setOptions(opts, selectFirst = false)
-                val valid = categoryId?.takeIf { key -> opts.any { it.first == key } }
-                if (valid != null) picker.select(valid, opts.first { it.first == valid }.second)
-                else {
-                    val first = opts.firstOrNull()
-                    if (first != null) picker.select(first.first, first.second)
-                }
-                categoryId = picker.selectedKey
-                picker.onPick = { key, _ -> categoryId = key }
-                colCat.addView(picker.root, k.lp(MATCH, WRAP, mt = 6))
-            }
-            if (stackColumns) {
-                dynHolder.addView(colNom, k.lp(MATCH, WRAP, mt = 12))
-                dynHolder.addView(colCat, k.lp(MATCH, WRAP, mt = 12))
-            } else {
-                val row1 = k.row(Gravity.TOP)
-                row1.addView(colNom, k.lp(0, WRAP, 1f, mr = 5))
-                row1.addView(colCat, k.lp(0, WRAP, 1f, ml = 5))
-                dynHolder.addView(row1, k.lp(MATCH, WRAP, mt = 12))
-            }
-
-            // Row: Asal | Tujuan (Transfer) or Akun (Pemasukan/Pengeluaran)
-            if (direction == "TRANSFER") {
-                val colFrom = k.column()
-                colFrom.addView(label("Asal (bank/e-wallet)"))
-                val fromPicker = k.picker("Pilih akun", "Asal (bank/e-wallet)")
-                fromPicker.valueView.textSize = 13f
-                fromPicker.setOptions(accOpts, selectFirst = false)
-                fromPicker.select(fromId, accOpts.firstOrNull { it.first == fromId }?.second)
-                fromId = fromPicker.selectedKey
-                fromPicker.onPick = { key, _ -> fromId = key }
-                colFrom.addView(fromPicker.root, k.lp(MATCH, WRAP, mt = 6))
-
-                val colTo = k.column()
-                colTo.addView(label("Tujuan (bank/e-wallet)"))
-                val toPicker = k.picker("Pilih tujuan", "Tujuan (bank/e-wallet)")
-                toPicker.valueView.textSize = 13f
-                toPicker.setOptions(accOpts, selectFirst = false)
-                var initialTo = toId?.takeIf { c -> accOpts.any { it.first == c } && c != fromId }
-                if (initialTo == null) initialTo = accOpts.firstOrNull { it.first != fromId }?.first
-                toId = initialTo
-                toPicker.select(initialTo, accOpts.firstOrNull { it.first == initialTo }?.second)
-                toPicker.onPick = { key, _ -> toId = key }
-                colTo.addView(toPicker.root, k.lp(MATCH, WRAP, mt = 6))
-
-                if (stackColumns) {
-                    dynHolder.addView(colFrom, k.lp(MATCH, WRAP, mt = 12))
-                    dynHolder.addView(colTo, k.lp(MATCH, WRAP, mt = 12))
-                } else {
-                    val row2 = k.row(Gravity.TOP)
-                    row2.addView(colFrom, k.lp(0, WRAP, 1f, mr = 5))
-                    row2.addView(colTo, k.lp(0, WRAP, 1f, ml = 5))
-                    dynHolder.addView(row2, k.lp(MATCH, WRAP, mt = 12))
-                }
-            } else {
-                val colAcc = k.column()
-                colAcc.addView(label("Akun (bank/e-wallet)"))
-                val accPicker = k.picker("Pilih akun", "Akun (bank/e-wallet)")
-                accPicker.valueView.textSize = 13f
-                accPicker.setOptions(accOpts, selectFirst = false)
-                accPicker.select(fromId, accOpts.firstOrNull { it.first == fromId }?.second)
-                fromId = accPicker.selectedKey
-                accPicker.onPick = { key, _ -> fromId = key }
-                colAcc.addView(accPicker.root, k.lp(MATCH, WRAP, mt = 6))
-                dynHolder.addView(colAcc, k.lp(MATCH, WRAP, mt = 12))
-            }
-        }
-
-
-        // header: icon tile, title + date, "Draf" pill
-        val header = k.row(Gravity.CENTER_VERTICAL)
-        header.addView(k.iconTile(R.drawable.ic_wallet, k.SOFT, k.PRIMARY, 40, 12f, 20), k.lp(k.dp(40), k.dp(40), mr = 12))
-        val headCol = k.column()
-        val titleView = k.text(reviewHeading(direction, desc), 15f, k.INK, "bold", maxLines = 1)
-        headCol.addView(titleView, MATCH, WRAP)
-        headCol.addView(k.text(reviewDateText(occurredAt), 11.5f, k.MUTED), k.lp(MATCH, WRAP, mt = 2))
-        header.addView(headCol, k.lp(0, WRAP, 1f))
-        val draftPill = k.text("Draf", 11f, k.PRIMARY, "semi")
-        draftPill.setPadding(k.dp(10), k.dp(5), k.dp(10), k.dp(5))
-        draftPill.background = k.shape(k.SOFT, 9f)
-        header.addView(draftPill, k.lp(WRAP, WRAP, ml = 8))
-        card.addView(header, MATCH, WRAP)
-
-        // Nama transaksi
-        card.addView(k.text("Nama transaksi", 12.5f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
-        val nameField = k.field("Nama transaksi", desc)
-        card.addView(nameField.root, MATCH, WRAP)
-
-        // Arah transaksi (segmented)
-        card.addView(k.text("Arah transaksi", 12.5f, k.INK, "bold"), k.lp(MATCH, WRAP, mt = 12, mb = 6))
-        val segWrap = k.row(Gravity.CENTER_VERTICAL, k.SOFT, 4, 4, 12f)
-        val dirOpts = listOf("INCOME" to "Pemasukan", "EXPENSE" to "Pengeluaran", "TRANSFER" to "Transfer")
-        val segViews = ArrayList<Pair<String, TextView>>()
-        fun styleSegments() {
-            segViews.forEach { (code, tv) ->
-                val sel = code == direction
-                tv.background = k.rect(if (sel) k.PRIMARY else Color.TRANSPARENT, 10f, ripple = true)
-                tv.setTextColor(if (sel) k.WHITE else k.INK)
-                tv.typeface = k.font(if (sel) "bold" else "semi")
-            }
-        }
-        dirOpts.forEach { (code, text) ->
-            val tv = k.autoSize(k.text(text, 12.5f, k.INK, "semi", Gravity.CENTER, maxLines = 1), 9, 12)
-            tv.gravity = Gravity.CENTER
-            segWrap.addView(tv, k.lp(0, k.dp(40), 1f))
-            segViews.add(code to tv)
-            tv.setOnClickListener {
-                if (direction != code) {
-                    direction = code
-                    styleSegments()
-                    titleView.text = reviewHeading(direction, desc)
-                    renderDynamic()
-                }
-            }
-        }
-        card.addView(segWrap, MATCH, WRAP)
-
-        card.addView(dynHolder, MATCH, WRAP)
-
-        styleSegments()
-        renderDynamic()
-
-        val confirmBtn = k.btnPrimary("Konfirmasi transaksi", 48)
-        card.addView(confirmBtn, k.lp(MATCH, WRAP, mt = 14))
-        val dismissLink = k.text("Abaikan transaksi", 12f, k.MUTED, "semi", Gravity.CENTER)
-        dismissLink.gravity = Gravity.CENTER
-        dismissLink.setPadding(k.dp(8), k.dp(10), k.dp(8), k.dp(4))
-        dismissLink.isClickable = true
-        card.addView(dismissLink, k.lp(MATCH, WRAP, mt = 4))
-
-        var saving = false
-        confirmBtn.setOnClickListener {
-            if (saving) return@setOnClickListener
-            val fallbackName = when (direction) {
-                "TRANSFER" -> "Transfer"
-                "INCOME" -> "Pemasukan"
-                else -> "Pengeluaran"
-            }
-            val name = nameField.text.ifBlank { fallbackName }
-            val amt = amountValue
-            if (amt <= 0L) {
-                k.toast("Masukkan nominal terlebih dahulu.")
-                return@setOnClickListener
-            }
-            if (direction == "TRANSFER") {
-                val from = fromId
-                val to = toId
-                if (from.isNullOrBlank() || to.isNullOrBlank()) {
-                    k.toast("Pilih akun asal dan tujuan.")
-                    return@setOnClickListener
-                }
-                if (from == to) {
-                    k.toast("Akun asal dan tujuan tidak boleh sama.")
-                    return@setOnClickListener
-                }
-                saving = true
-                confirmBtn.isEnabled = false
-                confirmBtn.alpha = 0.6f
-                Ui.background {
-                    val body = JSONObject()
-                        .put("fromAccountId", from)
-                        .put("toAccountId", to)
-                        .put("amountMinor", amt)
-                        .put("occurredAt", occurredAt)
-                        .put("description", name)
-                    val res = host.api.request("POST", "/transfers", body, idempotencyKey = ApiClient.newIdempotencyKey())
-                    var dismissed = false
-                    if (res.ok) {
-                        val dismissRes = host.api.request("POST", "/transactions/$id/dismiss")
-                        dismissed = dismissRes.ok
-                    }
-                    Ui.post {
-                        if (!alive) return@post
-                        saving = false
-                        confirmBtn.isEnabled = true
-                        confirmBtn.alpha = 1f
-                        if (res.ok) {
-                            k.toast(if (dismissed) "Transfer berhasil dikonfirmasi." else "Transfer berhasil dikonfirmasi. Draf lama belum tertutup.")
-                            reviewExpandedId = null
-                            host.notifyDataChanged()
-                        } else {
-                            k.toast("Gagal mengonfirmasi: " + res.errorSummary().lineSequence().first())
-                        }
-                    }
-                }
-            } else {
-                val acc = fromId
-                if (acc.isNullOrBlank()) {
-                    k.toast("Pilih akun terlebih dahulu.")
-                    return@setOnClickListener
-                }
-                saving = true
-                confirmBtn.isEnabled = false
-                confirmBtn.alpha = 0.6f
-                Ui.background {
-                    val body = JSONObject()
-                        .put("type", direction)
-                        .put("accountId", acc)
-                        .put("amountMinor", amt)
-                        .put("occurredAt", occurredAt)
-                        .put("description", name)
-                    if (!categoryId.isNullOrBlank()) body.put("categoryId", categoryId)
-                    val res = host.api.request("POST", "/transactions/$id/confirm", body, idempotencyKey = ApiClient.newIdempotencyKey())
-                    Ui.post {
-                        if (!alive) return@post
-                        saving = false
-                        confirmBtn.isEnabled = true
-                        confirmBtn.alpha = 1f
-                        if (res.ok) {
-                            k.toast("Transaksi berhasil dikonfirmasi.")
-                            reviewExpandedId = null
-                            host.notifyDataChanged()
-                        } else {
-                            k.toast("Gagal mengonfirmasi: " + res.errorSummary().lineSequence().first())
-                        }
-                    }
-                }
-            }
-        }
-        dismissLink.setOnClickListener {
-            if (saving) return@setOnClickListener
-            k.confirm("Abaikan transaksi?", "Draf ini akan dihapus dari daftar Perlu Ditinjau tanpa dicatat.", "Abaikan") {
-                Ui.background {
-                    val res = host.api.request("POST", "/transactions/$id/dismiss")
-                    Ui.post {
-                        if (!alive) return@post
-                        if (res.ok) {
-                            k.toast("Transaksi diabaikan.")
-                            reviewExpandedId = null
-                            host.notifyDataChanged()
-                        } else {
-                            k.toast("Gagal mengabaikan: " + res.errorSummary().lineSequence().first())
-                        }
-                    }
-                }
-            }
-        }
-        return card
     }
 
     // ---------------- Pembayaran rutin tab ----------------
@@ -887,18 +514,16 @@ class ActivityFragment : BasePageFragment() {
         col.addView(bodyHolder, k.lp(MATCH, WRAP))
         attachRoot(scroll)
 
-        apiGet("/payment-routines/summary") { summaryRes ->
+        apiGet("/payment-routines/overview") { res ->
             if (serial != requestSerial || mode != "routines") return@apiGet
-            if (!summaryRes.ok) {
-                bodyHolder.removeAllViews()
-                bodyHolder.addView(errorCard(apiError(summaryRes)) { reload() }, k.lp(MATCH, WRAP, mt = 16))
+            bodyHolder.removeAllViews()
+            if (!res.ok) {
+                bodyHolder.addView(errorCard(apiError(res)) { reload() }, k.lp(MATCH, WRAP, mt = 16))
                 return@apiGet
             }
-            apiGet("/payment-routines/preferences") { prefRes ->
-                if (serial != requestSerial || mode != "routines") return@apiGet
-                bodyHolder.removeAllViews()
-                renderRoutines(bodyHolder, summaryRes.jsonObject(), if (prefRes.ok) prefRes.jsonObject() else JSONObject())
-            }
+            val root = res.jsonObject()
+            val prefs = root.optJSONObject("preferences") ?: JSONObject()
+            renderRoutines(bodyHolder, root, prefs)
         }
     }
 
@@ -984,8 +609,10 @@ class ActivityFragment : BasePageFragment() {
                     card.addView(chip, k.lp(WRAP, WRAP, mt = 10))
                 }
                 val billId = Ui.optString(bill, "id")
-                card.isClickable = true
-                card.setOnClickListener { confirmDeleteRoutine(billId, Ui.optString(bill, "name")) }
+                if (billId.isNotBlank()) {
+                    card.isClickable = true
+                    card.setOnClickListener { host.open(RoutineDetailPage.newInstance(billId)) }
+                }
                 col.addView(card, k.lp(MATCH, WRAP, mb = 12))
             }
         }

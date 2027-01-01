@@ -153,6 +153,44 @@ describe('notification ingestion', () => {
     });
     expect(gojek.status).toBe('POSTED');
     expect(gojek.extraction?.amountMinor).toBe(100000);
+    expect(gojek.extraction?.direction).toBe('INCOME');
+  });
+
+  it('records top-ups and incoming transfers into the connected wallet as income', () => {
+    const topUp = ingestNotification({
+      packageName: 'com.gojek.gopay',
+      title: 'GoPay',
+      text: 'Top up GoPay Rp100.000 berhasil. Saldo GoPay Rp250.000',
+      postTime: POST_TIME,
+    });
+    expect(topUp.status).toBe('POSTED');
+    expect(topUp.extraction?.direction).toBe('INCOME');
+    expect(topUp.extraction?.amountMinor).toBe(100000);
+
+    const isiSaldo = ingestNotification({
+      packageName: 'id.dana',
+      text: 'Isi saldo DANA Rp75.000 berhasil',
+      postTime: POST_TIME,
+    });
+    expect(isiSaldo.extraction?.direction).toBe('INCOME');
+
+    const incomingSelf = ingestNotification({
+      packageName: 'com.gojek.gopay',
+      title: 'GoPay',
+      text: 'Budi mengirim Rp50.000 ke GoPay kamu. Saldo GoPay Rp390.500',
+      postTime: POST_TIME,
+    });
+    expect(incomingSelf.status).toBe('POSTED');
+    expect(incomingSelf.extraction?.direction).toBe('INCOME');
+    expect(incomingSelf.extraction?.amountMinor).toBe(50000);
+
+    const outgoing = ingestNotification({
+      packageName: 'com.gojek.gopay',
+      title: 'GoPay',
+      text: 'Transfer Rp100.000 ke BUDI SANTOSO berhasil. Saldo GoPay Rp340.500',
+      postTime: POST_TIME,
+    });
+    expect(outgoing.extraction?.direction).toBe('EXPENSE');
   });
 
   it('rejects notifications from unlisted packages', () => {
