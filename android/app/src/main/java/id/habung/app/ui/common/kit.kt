@@ -1,5 +1,8 @@
 package id.habung.app.ui.common
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.Dialog
@@ -25,10 +28,14 @@ import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -40,9 +47,14 @@ import androidx.core.content.res.ResourcesCompat
 import id.habung.app.R
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private const val SHEET_SLIDE_IN_MS = 260L
+private const val SHEET_SLIDE_OUT_MS = 210L
+private const val SHEET_DIM_AMOUNT = 0.45f
 
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -938,6 +950,75 @@ class Kit(val ctx: Context) {
     fun dateField(initial: LocalDate = LocalDate.now(), onChange: ((LocalDate) -> Unit)? = null): DateField =
         DateField(row(Gravity.CENTER_VERTICAL, WHITE, 16, 0, 14f), "", initial, onChange)
 
+    /** Time picker field showing HH:mm:ss and opening a themed jam / menit / detik sheet. */
+    inner class TimeField(val root: LinearLayout, initial: LocalTime = LocalTime.now(), private val onChange: ((LocalTime) -> Unit)? = null) {
+        var time: LocalTime = initial.withNano(0)
+        val valueView: TextView = text("", 14f, INK, "regular")
+        private val fmt = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
+
+        init {
+            root.background = inputBg(14f)
+            root.minimumHeight = dp(50)
+            root.isClickable = true
+            root.isFocusable = true
+            valueView.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+            root.addView(valueView)
+            root.addView(icon(R.drawable.ic_chevron_down, 18, PRIMARY), LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+            render()
+            root.setOnClickListener { openSheet() }
+        }
+
+        private fun render() {
+            valueView.text = fmt.format(time)
+        }
+
+        private fun openSheet() {
+            val sheet = bottomSheet()
+            val content = sheet.content
+            content.setPadding(dp(20), 0, dp(20), dp(24))
+            content.addView(text("Pilih waktu", 20f, INK, "bold"), LinearLayout.LayoutParams(MATCH, WRAP))
+            content.addView(
+                text("Atur jam, menit, dan detik transaksi.", 12.5f, MUTED),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3); bottomMargin = dp(14) },
+            )
+            val row = row(Gravity.TOP)
+            val inputs = ArrayList<EditText>()
+            listOf("Jam" to time.hour, "Menit" to time.minute, "Detik" to time.second).forEachIndexed { idx, (label, value) ->
+                val col = column()
+                col.addView(text(label, 12f, INK, "semi"), LinearLayout.LayoutParams(MATCH, WRAP))
+                val e = plainEdit("00", "%02d".format(value), numeric = true, minHeightDp = 50)
+                e.filters = arrayOf(InputFilter.LengthFilter(2))
+                e.gravity = Gravity.CENTER
+                e.setPadding(dp(4), 0, dp(4), 0)
+                col.addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+                inputs.add(e)
+                row.addView(col, lp(0, WRAP, 1f, ml = if (idx == 0) 0 else 8))
+            }
+            content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+            val hint = text("", 12f, RED, lineMult = 1.3f)
+            content.addView(hint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+            val save = btnPrimary("Simpan waktu")
+            content.addView(save, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            save.setOnClickListener {
+                val h = inputs[0].text.toString().trim().toIntOrNull()
+                val m = inputs[1].text.toString().trim().toIntOrNull()
+                val sec = inputs[2].text.toString().trim().toIntOrNull()
+                if (h == null || h !in 0..23 || m == null || m !in 0..59 || sec == null || sec !in 0..59) {
+                    hint.text = "Jam 00–23, menit 00–59, detik 00–59."
+                    return@setOnClickListener
+                }
+                time = LocalTime.of(h, m, sec)
+                render()
+                onChange?.invoke(time)
+                sheet.dismiss()
+            }
+            sheet.show()
+        }
+    }
+
+    fun timeField(initial: LocalTime = LocalTime.now(), onChange: ((LocalTime) -> Unit)? = null): TimeField =
+        TimeField(row(Gravity.CENTER_VERTICAL, WHITE, 16, 0, 14f), initial, onChange)
+
     // ---------- chips / toggles ----------
     fun chip(t: String, selected: Boolean, dark: Boolean = true, onClick: (() -> Unit)? = null): TextView {
         val bg: Int
@@ -1009,28 +1090,177 @@ class Kit(val ctx: Context) {
         Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
     }
 
-    inner class Sheet(val dialog: Dialog, val content: LinearLayout, val scroll: ScrollView) {
+    inner class Sheet(
+        val dialog: SheetDialog,
+        val content: LinearLayout,
+        val scroll: ScrollView,
+        internal val panel: LinearLayout,
+        internal val handleRow: LinearLayout,
+    ) {
+        private var closing = false
+        private var openAnim: ValueAnimator? = null
+        private var closeAnim: ValueAnimator? = null
+        private var dimAnim: ValueAnimator? = null
+
+        init {
+            setupHandleDrag()
+        }
+
+        /** Shows the dialog and slides the sheet up from the bottom with a fading dim. */
         fun show() {
+            if (dialog.isShowing) return
+            closing = false
+            panel.translationY = 0f
+            dialog.onCancelRequested = { animateClose() }
+            val window = dialog.window
+            window?.setDimAmount(0f)
             dialog.show()
-            dialog.window?.setLayout(MATCH, WRAP)
+            window?.setLayout(MATCH, WRAP)
+            panel.post {
+                if (!dialog.isShowing || closing) return@post
+                val h = panel.height.coerceAtLeast(1).toFloat()
+                panel.translationY = h
+                openAnim?.cancel()
+                openAnim = ValueAnimator.ofFloat(h, 0f).apply {
+                    duration = SHEET_SLIDE_IN_MS
+                    interpolator = DecelerateInterpolator(1.6f)
+                    addUpdateListener { panel.translationY = it.animatedValue as Float }
+                    start()
+                }
+                animateDim(window, 0f, SHEET_DIM_AMOUNT, SHEET_SLIDE_IN_MS)
+            }
         }
+
+        /** Slides the sheet down, then dismisses the dialog (outside tap and Back use this too). */
         fun dismiss() {
-            dialog.dismiss()
+            animateClose()
         }
+
+        private fun animateClose() {
+            if (closing || !dialog.isShowing) return
+            closing = true
+            openAnim?.cancel()
+            closeAnim?.cancel()
+            val window = dialog.window
+            val target = panel.height.toFloat().takeIf { it > 0f } ?: (window?.decorView?.height?.toFloat() ?: 0f)
+            if (target <= 0f) {
+                finishClose()
+                return
+            }
+            val start = panel.translationY.coerceIn(0f, target)
+            closeAnim = ValueAnimator.ofFloat(start, target).apply {
+                duration = if (start > target * 0.35f) 130L else SHEET_SLIDE_OUT_MS
+                interpolator = AccelerateInterpolator(1.4f)
+                addUpdateListener { panel.translationY = it.animatedValue as Float }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (closing) finishClose()
+                    }
+                })
+                start()
+            }
+            animateDim(window, currentDim(), 0f, 170L)
+        }
+
+        private fun finishClose() {
+            closing = false
+            closeAnim?.cancel()
+            dimAnim?.cancel()
+            panel.translationY = 0f
+            dialog.onCancelRequested = null
+            if (dialog.isShowing) dialog.dismiss()
+        }
+
+        private fun currentDim(): Float = dialog.window?.attributes?.dimAmount ?: SHEET_DIM_AMOUNT
+
+        private fun setDim(value: Float) {
+            val window = dialog.window ?: return
+            val lp = window.attributes
+            lp.dimAmount = value
+            window.attributes = lp
+        }
+
+        private fun animateDim(window: Window?, from: Float, to: Float, duration: Long) {
+            if (window == null) return
+            dimAnim?.cancel()
+            dimAnim = ValueAnimator.ofFloat(from, to).apply {
+                this.duration = duration
+                addUpdateListener { va ->
+                    val lp = window.attributes
+                    lp.dimAmount = va.animatedValue as Float
+                    window.attributes = lp
+                }
+                start()
+            }
+        }
+
+        /** Dragging the top handle down moves the sheet; releasing past the threshold closes it. */
+        private fun setupHandleDrag() {
+            val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+            var startY = 0f
+            var dragging = false
+            val listener = View.OnTouchListener { _, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        if (closing) return@OnTouchListener true
+                        startY = ev.rawY
+                        dragging = true
+                        openAnim?.cancel()
+                        closeAnim?.cancel()
+                        dimAnim?.cancel()
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!dragging) return@OnTouchListener false
+                        val dy = ev.rawY - startY
+                        val offset = dy.coerceAtLeast(0f)
+                        panel.translationY = offset
+                        val h = panel.height.coerceAtLeast(1).toFloat()
+                        val frac = 1f - (offset / h).coerceIn(0f, 1f)
+                        setDim(SHEET_DIM_AMOUNT * (0.35f + 0.65f * frac))
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (!dragging) return@OnTouchListener false
+                        dragging = false
+                        val h = panel.height.coerceAtLeast(1).toFloat()
+                        if (panel.translationY > h * 0.22f || panel.translationY > dp(96)) {
+                            animateClose()
+                        } else {
+                            val from = panel.translationY
+                            openAnim?.cancel()
+                            openAnim = ValueAnimator.ofFloat(from, 0f).apply {
+                                duration = 170L
+                                interpolator = DecelerateInterpolator(1.6f)
+                                addUpdateListener { panel.translationY = it.animatedValue as Float }
+                                start()
+                            }
+                            animateDim(dialog.window, currentDim(), SHEET_DIM_AMOUNT, 170L)
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            handleRow.setOnTouchListener(listener)
+            handleRow.isClickable = true
+        }
+
     }
 
     fun bottomSheet(bg: Int = BG, onDismiss: (() -> Unit)? = null): Sheet {
-        val dialog = Dialog(ctx)
+        val dialog = SheetDialog(ctx)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root = FrameLayout(ctx)
         val col = column(bg, 0, 0, 0f)
         col.background = topRounded(bg, 28f)
-        col.setPadding(0, dp(10), 0, 0)
+        col.setPadding(0, dp(8), 0, 0)
         val handleRow = row(Gravity.CENTER)
+        handleRow.minimumHeight = dp(24)
         val handle = View(ctx)
         handle.background = shape(0xFFCBD8D0.toInt(), 3f)
         handleRow.addView(handle, LinearLayout.LayoutParams(dp(40), dp(4)))
-        col.addView(handleRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+        col.addView(handleRow, LinearLayout.LayoutParams(MATCH, WRAP))
         val content = column()
         val scroll = BoundedScrollView(ctx)
         scroll.isFillViewport = false
@@ -1053,7 +1283,7 @@ class Kit(val ctx: Context) {
             }
         }
         if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
-        return Sheet(dialog, content, scroll)
+        return Sheet(dialog, content, scroll, col, handleRow)
     }
 
     // ---------- skeleton loaders ----------
@@ -1301,5 +1531,18 @@ class RingDecorView(context: Context) : View(context) {
             val r = width * 0.26f * i
             canvas.drawCircle(cx, cy, r, paint)
         }
+    }
+}
+
+/**
+ * Dialog used by [Kit.bottomSheet]: outside taps and Back request a cancel, which the sheet
+ * intercepts so it can slide down before the dialog is actually dismissed.
+ */
+class SheetDialog(context: Context) : Dialog(context) {
+    var onCancelRequested: (() -> Unit)? = null
+
+    override fun cancel() {
+        val cb = onCancelRequested
+        if (cb != null && isShowing) cb() else super.cancel()
     }
 }

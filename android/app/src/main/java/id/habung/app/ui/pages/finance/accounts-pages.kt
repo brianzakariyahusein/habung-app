@@ -552,13 +552,16 @@ class AccountDetailPage : BasePageFragment() {
         }
         if (loadingNow) return
         loadingNow = true
-        apiGet("/accounts/$accountId/overview", mapOf("limit" to "30"), useCache = false) { res ->
+        apiGet("/accounts/$accountId/overview", mapOf("limit" to "5"), useCache = false) { res ->
             loadingNow = false
             if (res.ok) {
                 try {
                     val root = res.jsonObject()
                     val account = root.optJSONObject("account") ?: root
-                    val txArr = root.optJSONObject("transactions")?.optJSONArray("data") ?: JSONArray()
+                    val txRaw = root.optJSONObject("transactions")?.optJSONArray("data") ?: JSONArray()
+                    // Detail akun shows only the 5 most recent transactions.
+                    val txArr = JSONArray()
+                    for (i in 0 until minOf(txRaw.length(), 5)) txRaw.optJSONObject(i)?.let { txArr.put(it) }
                     lastAccount = account
                     lastTransactions = txArr
                     render(account)
