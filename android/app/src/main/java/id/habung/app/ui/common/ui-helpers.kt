@@ -208,6 +208,10 @@ object Ui {
     fun isoForDate(date: LocalDate): String =
         date.atTime(LocalTime.now()).atZone(ZoneId.systemDefault()).toInstant().toString()
 
+    /** ISO-8601 instant for an explicit local date + time (hour, minute and second). */
+    fun isoForDateTime(date: LocalDate, time: LocalTime): String =
+        date.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toString()
+
     /** ISO-8601 offset start/end boundaries used by GET /transactions from/to filters. */
     fun startOfDayIso(date: LocalDate): String =
         date.atStartOfDay(ZoneId.systemDefault()).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)

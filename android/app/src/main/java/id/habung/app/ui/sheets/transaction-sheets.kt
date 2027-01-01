@@ -111,6 +111,9 @@ object TransactionSheets {
         val dateField = k.dateField(LocalDate.now())
         content.addView(k.fieldLabel("Tanggal"), k.lp(MATCH, WRAP, mb = 6))
         content.addView(dateField.root, k.lp(MATCH, WRAP, mb = 10))
+        val timeField = k.timeField()
+        content.addView(k.fieldLabel("Waktu"), k.lp(MATCH, WRAP, mb = 6))
+        content.addView(timeField.root, k.lp(MATCH, WRAP, mb = 10))
 
         val noteField = k.field(if (isTransfer) "Contoh: Isi saldo GoPay" else if (isIncome) "Contoh: Gaji freelance" else "Contoh: Makan siang")
         content.addView(k.fieldLabel("Catatan (opsional)"), k.lp(MATCH, WRAP, mb = 6))
@@ -254,7 +257,7 @@ object TransactionSheets {
             saving = true
             updateSaveState()
             val note = noteField.text
-            val occurredAt = Ui.isoForDate(dateField.date)
+            val occurredAt = Ui.isoForDateTime(dateField.date, timeField.time)
             val body = JSONObject()
             val method = "POST"
             val path: String

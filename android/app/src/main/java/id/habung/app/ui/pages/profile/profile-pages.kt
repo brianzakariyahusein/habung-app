@@ -20,6 +20,8 @@ import id.habung.app.ui.common.Ui
 import id.habung.app.ui.common.WRAP
 import id.habung.app.ui.common.add
 import id.habung.app.ui.common.addView
+import id.habung.app.ui.sheets.ConfirmSheet
+import id.habung.app.ui.sheets.OptionSheet
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -451,7 +453,15 @@ class SecurityPage : BasePageFragment() {
         sectionLabel(k, col, "AKSES", 16)
         val aksesCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
         profileCardRow(k, aksesCard, R.drawable.ic_lock, "Ubah PIN", "Terakhir diubah 2 bulan lalu", chevron = true) {
-            k.alert("Ubah PIN", "Pengaturan PIN belum tersedia di aplikasi ini. Akunmu tetap terlindungi dengan kata sandi dan sesi perangkat.")
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_lock,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Ubah PIN",
+                message = "Pengaturan PIN belum tersedia di aplikasi ini. Akunmu tetap terlindungi dengan kata sandi dan sesi perangkat.",
+                buttonLabel = "Mengerti",
+            )
         }
         profileDivider(k, aksesCard)
         val bio = localPrefs.getBoolean("biometric_enabled", false)
@@ -467,15 +477,7 @@ class SecurityPage : BasePageFragment() {
         profileDivider(k, aksesCard)
         val lockIdx = localPrefs.getInt("auto_lock_index", 0).coerceIn(0, lockOptions.lastIndex)
         val (lockSub, _) = profileCardRow(k, aksesCard, R.drawable.ic_lock, "Kunci otomatis", lockOptions[lockIdx], chevron = true) {
-            android.app.AlertDialog.Builder(k.ctx)
-                .setTitle("Kunci otomatis")
-                .setSingleChoiceItems(lockOptions.toTypedArray(), localPrefs.getInt("auto_lock_index", 0).coerceIn(0, lockOptions.lastIndex)) { dialog, which ->
-                    localPrefs.edit().putInt("auto_lock_index", which).apply()
-                    autoLockSub?.text = lockOptions[which]
-                    dialog.dismiss()
-                }
-                .setNegativeButton("Batal", null)
-                .show()
+            showAutoLockSheet()
         }
         autoLockSub = lockSub
         col.addView(aksesCard, k.lp(MATCH, WRAP))
@@ -489,16 +491,29 @@ class SecurityPage : BasePageFragment() {
         col.addView(perangkatCard, k.lp(MATCH, WRAP))
 
         val logoutAllBtn = k.btnDanger("Keluar dari semua perangkat") {
-            k.confirm("Keluar dari semua perangkat?", "Semua sesi aktif di seluruh perangkat akan diakhiri dan kamu perlu masuk kembali.", "Keluar semua") {
-                host.logoutAll()
-            }
+            ConfirmSheet.show(
+                host = host,
+                iconRes = R.drawable.ic_logout,
+                iconBg = k.WARN_SOFT,
+                iconTint = k.WARN_DARK,
+                title = "Keluar dari semua perangkat?",
+                message = "Semua sesi aktif di seluruh perangkat akan diakhiri dan kamu perlu masuk kembali.",
+                primaryLabel = "Keluar semua",
+                danger = true,
+            ) { host.logoutAll() }
         }
         col.addView(logoutAllBtn, k.lp(MATCH, WRAP, mt = 16))
 
         val logoutBtn = k.btnOutline("Keluar dari akun ini", fg = k.DANGER) {
-            k.confirm("Keluar dari akun?", "Kamu perlu masuk kembali untuk mengakses Habung.", "Keluar") {
-                host.logout()
-            }
+            ConfirmSheet.show(
+                host = host,
+                iconRes = R.drawable.ic_logout,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Keluar dari akun?",
+                message = "Kamu perlu masuk kembali untuk mengakses Habung.",
+                primaryLabel = "Keluar",
+            ) { host.logout() }
         }
         col.addView(logoutBtn, k.lp(MATCH, WRAP, mt = 10))
         attachRoot(scroll)
@@ -527,41 +542,117 @@ class SecurityPage : BasePageFragment() {
         }
     }
 
+    private fun showAutoLockSheet() {
+        val selected = localPrefs.getInt("auto_lock_index", 0).coerceIn(0, lockOptions.lastIndex)
+        OptionSheet.show(
+            host = host,
+            iconRes = R.drawable.ic_lock,
+            title = "Kunci otomatis",
+            subtitle = "Pilih setelah berapa lama aplikasi terkunci otomatis.",
+            options = lockOptions,
+            selectedIndex = selected,
+        ) { which ->
+            localPrefs.edit().putInt("auto_lock_index", which).apply()
+            autoLockSub?.text = lockOptions[which]
+        }
+    }
+
     private fun showDevicesDialog() {
         if (devices.length() == 0) {
-            k.alert("Perangkat terhubung", "Tidak ada perangkat aktif yang terdaftar.")
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_tv,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Perangkat terhubung",
+                message = "Tidak ada perangkat aktif yang terdaftar.",
+                buttonLabel = "Tutup",
+            )
             return
         }
-        val labels = ArrayList<String>()
-        val ids = ArrayList<String>()
+        val sheet = k.bottomSheet(k.WHITE)
+        val content = sheet.content
+        content.setPadding(k.dp(22), 0, k.dp(22), k.dp(26))
+
+        val iconWrap = FrameLayout(k.ctx)
+        val circle = View(k.ctx)
+        circle.background = k.circleBg(k.SOFT, 76, rippleColor = null)
+        iconWrap.addView(circle, FrameLayout.LayoutParams(k.dp(76), k.dp(76), Gravity.CENTER))
+        iconWrap.addView(k.icon(R.drawable.ic_tv, 32, k.PRIMARY), FrameLayout.LayoutParams(k.dp(32), k.dp(32), Gravity.CENTER))
+        content.addView(iconWrap, k.lp(MATCH, k.dp(76), mt = 8))
+        content.addView(k.text("Perangkat terhubung", 22f, k.INK, "bold", Gravity.CENTER), k.lp(MATCH, WRAP, mt = 16))
+        val n = devices.length()
+        content.addView(
+            k.text(
+                if (n == 1) "1 perangkat aktif yang masih masuk ke akunmu."
+                else "$n perangkat aktif yang masih masuk ke akunmu.",
+                13.5f, k.MUTED, gravity = Gravity.CENTER, lineMult = 1.4f,
+            ),
+            k.lp(MATCH, WRAP, mt = 8, mb = 18),
+        )
+
         for (i in 0 until devices.length()) {
             val d = devices.optJSONObject(i) ?: continue
             val name = Ui.optString(d, "deviceName").ifBlank { "Perangkat" }
             val platform = Ui.optString(d, "platform").ifBlank { "ANDROID" }
-            labels.add("$name · $platform")
-            ids.add(Ui.optString(d, "id"))
+            val lastSeen = Ui.optString(d, "lastSeenAt")
+            val activeSessions = d.optInt("activeSessions", 0)
+            val id = Ui.optString(d, "id")
+
+            val card = k.card(16f, k.WHITE, 12, 10, k.LINE)
+            val head = k.row()
+            head.addView(k.iconTile(R.drawable.ic_tv, k.SOFT, k.PRIMARY, 42, 12f, 22), k.lp(k.dp(42), k.dp(42), mr = 12))
+            val info = k.column()
+            info.addView(k.text(name, 14.5f, k.INK, "bold", maxLines = 1))
+            val sub = buildString {
+                append(platform)
+                if (lastSeen.isNotBlank()) append(" · Terakhir aktif ").append(Ui.formatDate(lastSeen, "dd MMM yyyy"))
+            }
+            info.addView(k.text(sub, 11.5f, k.MUTED, lineMult = 1.3f, maxLines = 2), k.lp(MATCH, WRAP, mt = 2))
+            head.addView(info, k.lp(0, WRAP, 1f, mr = 8))
+            if (activeSessions > 0) {
+                val badge = k.text("Aktif", 10.5f, k.PRIMARY, "semi", Gravity.CENTER)
+                badge.setPadding(k.dp(9), k.dp(4), k.dp(9), k.dp(4))
+                badge.background = k.rect(k.SOFT_STRONG, 10f)
+                head.addView(badge, WRAP, WRAP)
+            }
+            card.addView(head, k.lp(MATCH, WRAP))
+            card.addView(
+                k.btnOutline("Keluarkan", 42, k.DANGER) {
+                    sheet.dismiss()
+                    ConfirmSheet.show(
+                        host = host,
+                        iconRes = R.drawable.ic_tv,
+                        title = "Keluarkan perangkat?",
+                        message = "\"$name\" tidak akan bisa mengakses akunmu lagi.",
+                        primaryLabel = "Keluarkan",
+                        danger = true,
+                    ) { removeDevice(id) }
+                },
+                k.lp(MATCH, WRAP, mt = 12),
+            )
+            content.addView(card, k.lp(MATCH, WRAP, mb = 10))
         }
-        android.app.AlertDialog.Builder(k.ctx)
-            .setTitle("Perangkat terhubung")
-            .setItems(labels.toTypedArray()) { _, which ->
-                val name = labels[which].substringBefore(" · ")
-                val id = ids[which]
-                k.confirm("Keluarkan perangkat?", "\"$name\" tidak akan bisa mengakses akunmu lagi.", "Keluarkan") {
-                    Ui.background {
-                        val r = host.api.request("DELETE", "/devices/$id")
-                        Ui.post { if (!alive) return@post
-                            if (r.ok) {
-                                k.toast("Perangkat dikeluarkan.")
-                                loadDevices()
-                            } else {
-                                k.toast("Gagal mengeluarkan: " + r.errorSummary().lineSequence().firstOrNull().orEmpty())
-                            }
-                        }
-                    }
+
+        content.addView(
+            k.btnOutline("Tutup", 50, k.INK) { sheet.dismiss() },
+            k.lp(MATCH, WRAP, mt = 8),
+        )
+        sheet.show()
+    }
+
+    private fun removeDevice(id: String) {
+        Ui.background {
+            val r = host.api.request("DELETE", "/devices/$id")
+            Ui.post { if (!alive) return@post
+                if (r.ok) {
+                    k.toast("Perangkat dikeluarkan.")
+                    loadDevices()
+                } else {
+                    k.toast("Gagal mengeluarkan: " + r.errorSummary().lineSequence().firstOrNull().orEmpty())
                 }
             }
-            .setNegativeButton("Tutup", null)
-            .show()
+        }
     }
 }
 
@@ -655,13 +746,14 @@ class PrivacyPage : BasePageFragment() {
         }
         profileDivider(k, kelolaCard)
         profileCardRow(k, kelolaCard, R.drawable.ic_close, "Hapus akun", "Hapus semua data permanen", chevron = true) {
-            k.confirm(
-                "Hapus akun secara permanen?",
-                "Seluruh akun, transaksi, tabungan, dan data lainnya akan dihapus dan tidak bisa dikembalikan.",
-                "Hapus permanen",
-            ) {
-                host.deleteAccount { k.toast("Akun berhasil dihapus.") }
-            }
+            ConfirmSheet.show(
+                host = host,
+                iconRes = R.drawable.ic_alert,
+                title = "Hapus akun secara permanen?",
+                message = "Seluruh akun, transaksi, tabungan, dan data lainnya akan dihapus dan tidak bisa dikembalikan.",
+                primaryLabel = "Hapus permanen",
+                danger = true,
+            ) { host.deleteAccount { k.toast("Akun berhasil dihapus.") } }
         }
         col.addView(kelolaCard, k.lp(MATCH, WRAP))
         attachRoot(scroll)
@@ -738,20 +830,22 @@ class AppSettingsPage : BasePageFragment() {
 
     private fun pickTheme() {
         val codes = listOf("LIGHT", "DARK", "SYSTEM")
-        val labels = codes.map { themeLabel(it) }.toTypedArray()
+        val labels = codes.map { themeLabel(it) }
         val checked = codes.indexOf(currentTheme.uppercase()).coerceAtLeast(0)
-        android.app.AlertDialog.Builder(k.ctx)
-            .setTitle("Tema")
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
-                val code = codes[which]
-                patchPrefs(JSONObject().put("theme", code)) {
-                    currentTheme = code
-                    themeSub?.text = themeLabel(code)
-                }
-                dialog.dismiss()
+        OptionSheet.show(
+            host = host,
+            iconRes = R.drawable.ic_zap,
+            title = "Tema",
+            subtitle = "Pilih tampilan warna aplikasi.",
+            options = labels,
+            selectedIndex = checked,
+        ) { which ->
+            val code = codes[which]
+            patchPrefs(JSONObject().put("theme", code)) {
+                currentTheme = code
+                themeSub?.text = themeLabel(code)
             }
-            .setNegativeButton("Batal", null)
-            .show()
+        }
     }
 
     private fun buildUi() {
@@ -763,52 +857,58 @@ class AppSettingsPage : BasePageFragment() {
         sectionLabel(k, col, "UMUM", 16)
         val umumCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
         val (hSub, _) = profileCardRow(k, umumCard, R.drawable.ic_nav_home, "Halaman awal", homeLabel(currentHome), chevron = true) {
-            android.app.AlertDialog.Builder(k.ctx)
-                .setTitle("Halaman awal")
-                .setSingleChoiceItems(homeLabels.toTypedArray(), homeCodes.indexOf(currentHome.uppercase()).coerceAtLeast(0)) { dialog, which ->
-                    val code = homeCodes[which]
-                    patchPrefs(JSONObject().put("homePage", code)) {
-                        currentHome = code
-                        homeSub?.text = homeLabel(code)
-                    }
-                    dialog.dismiss()
+            OptionSheet.show(
+                host = host,
+                iconRes = R.drawable.ic_nav_home,
+                title = "Halaman awal",
+                subtitle = "Pilih halaman yang terbuka saat aplikasi dimulai.",
+                options = homeLabels,
+                selectedIndex = homeCodes.indexOf(currentHome.uppercase()).coerceAtLeast(0),
+            ) { which ->
+                val code = homeCodes[which]
+                patchPrefs(JSONObject().put("homePage", code)) {
+                    currentHome = code
+                    homeSub?.text = homeLabel(code)
                 }
-                .setNegativeButton("Batal", null)
-                .show()
+            }
         }
         homeSub = hSub
         profileDivider(k, umumCard)
         val (dSub, _) = profileCardRow(k, umumCard, R.drawable.ic_bag, "Format tanggal", dateLabel(currentDateFormat), chevron = true) {
-            android.app.AlertDialog.Builder(k.ctx)
-                .setTitle("Format tanggal")
-                .setSingleChoiceItems(dateLabels.toTypedArray(), dateCodes.indexOf(currentDateFormat).coerceAtLeast(0)) { dialog, which ->
-                    val code = dateCodes[which]
-                    patchPrefs(JSONObject().put("dateFormat", code)) {
-                        currentDateFormat = code
-                        Ui.dateStyle = code
-                        dateSub?.text = dateLabel(code)
-                    }
-                    dialog.dismiss()
+            OptionSheet.show(
+                host = host,
+                iconRes = R.drawable.ic_bag,
+                title = "Format tanggal",
+                subtitle = "Pilih cara tanggal ditampilkan di aplikasi.",
+                options = dateLabels,
+                selectedIndex = dateCodes.indexOf(currentDateFormat).coerceAtLeast(0),
+            ) { which ->
+                val code = dateCodes[which]
+                patchPrefs(JSONObject().put("dateFormat", code)) {
+                    currentDateFormat = code
+                    Ui.dateStyle = code
+                    dateSub?.text = dateLabel(code)
                 }
-                .setNegativeButton("Batal", null)
-                .show()
+            }
         }
         dateSub = dSub
         profileDivider(k, umumCard)
         val (mSub, _) = profileCardRow(k, umumCard, R.drawable.ic_phone, "Awal bulan anggaran", "Tanggal $currentMonthStart", chevron = true) {
-            val days = (1..28).map { "Tanggal $it" }.toTypedArray()
-            android.app.AlertDialog.Builder(k.ctx)
-                .setTitle("Awal bulan anggaran")
-                .setSingleChoiceItems(days, (currentMonthStart - 1).coerceIn(0, 27)) { dialog, which ->
-                    val day = which + 1
-                    patchPrefs(JSONObject().put("budgetMonthStartDay", day)) {
-                        currentMonthStart = day
-                        monthStartSub?.text = "Tanggal $day"
-                    }
-                    dialog.dismiss()
+            val days = (1..28).map { "Tanggal $it" }
+            OptionSheet.show(
+                host = host,
+                iconRes = R.drawable.ic_phone,
+                title = "Awal bulan anggaran",
+                subtitle = "Pilih tanggal mulai perhitungan anggaran bulananmu.",
+                options = days,
+                selectedIndex = (currentMonthStart - 1).coerceIn(0, 27),
+            ) { which ->
+                val day = which + 1
+                patchPrefs(JSONObject().put("budgetMonthStartDay", day)) {
+                    currentMonthStart = day
+                    monthStartSub?.text = "Tanggal $day"
                 }
-                .setNegativeButton("Batal", null)
-                .show()
+            }
         }
         monthStartSub = mSub
         profileDivider(k, umumCard)
@@ -818,25 +918,54 @@ class AppSettingsPage : BasePageFragment() {
         themeSub = tSub
         profileDivider(k, umumCard)
         val (lSub, _) = profileCardRow(k, umumCard, R.drawable.ic_phone, "Bahasa", languageLabel(currentLanguage), chevron = true) {
-            k.alert("Bahasa", "Saat ini Habung hanya tersedia dalam Bahasa Indonesia.")
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_phone,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Bahasa",
+                message = "Saat ini Habung hanya tersedia dalam Bahasa Indonesia.",
+                buttonLabel = "Mengerti",
+            )
         }
         langSub = lSub
         profileDivider(k, umumCard)
         profileCardRow(k, umumCard, R.drawable.ic_bag, "Mata uang", "Rupiah (Rp)", chevron = true) {
-            k.alert("Mata uang", "Semua transaksi dicatat dalam Rupiah (IDR).")
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_bag,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Mata uang",
+                message = "Semua transaksi dicatat dalam Rupiah (IDR).",
+                buttonLabel = "Mengerti",
+            )
         }
         col.addView(umumCard, k.lp(MATCH, WRAP))
 
         sectionLabel(k, col, "TENTANG")
         val aboutCard = k.card(20f, k.WHITE, 12, 6, k.LINE)
         profileCardRow(k, aboutCard, R.drawable.ic_heart, "Beri nilai Habung", "Bagikan pendapatmu", chevron = true) {
-            k.alert("Beri nilai Habung", "Terima kasih! Penilaian aplikasi belum tersedia di perangkat ini.")
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_heart,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Beri nilai Habung",
+                message = "Terima kasih! Penilaian aplikasi belum tersedia di perangkat ini.",
+                buttonLabel = "Mengerti",
+            )
         }
         profileDivider(k, aboutCard)
         profileCardRow(k, aboutCard, R.drawable.ic_phone, "Syarat & ketentuan", "Versi 1.0.0", chevron = true) {
-            k.alert(
-                "Habung · Versi 1.0.0",
-                "Habung membantumu mencatat pengeluaran, mengatur anggaran, dan menabung dalam satu tempat.\n\nDengan menggunakan aplikasi ini kamu menyetujui pengelolaan data keuangan sesuai kebijakan privasi Habung. Data hanya digunakan untuk menampilkan ringkasan dan saran keuanganmu.",
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_shield,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Habung · Versi 1.0.0",
+                message = "Habung membantumu mencatat pengeluaran, mengatur anggaran, dan menabung dalam satu tempat.\n\nDengan menggunakan aplikasi ini kamu menyetujui pengelolaan data keuangan sesuai kebijakan privasi Habung. Data hanya digunakan untuk menampilkan ringkasan dan saran keuanganmu.",
+                buttonLabel = "Mengerti",
             )
         }
         col.addView(aboutCard, k.lp(MATCH, WRAP))
@@ -913,9 +1042,14 @@ class AppSettingsPage : BasePageFragment() {
     private fun onGmailRowClick() {
         if (gmailConnected) {
             val emailLine = gmailEmail?.let { "Akun $it sudah terhubung.\n\n" } ?: "Gmail sudah terhubung.\n\n"
-            k.alert(
-                "Email Gmail",
-                emailLine + "Transaksi baru dari email akan otomatis masuk ke Perlu Ditinjau untuk kamu konfirmasi.",
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_bell,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Email Gmail",
+                message = emailLine + "Transaksi baru dari email akan otomatis masuk ke Perlu Ditinjau untuk kamu konfirmasi.",
+                buttonLabel = "Mengerti",
             )
         } else {
             connectGmail()
@@ -940,22 +1074,39 @@ class AppSettingsPage : BasePageFragment() {
             try {
                 val info = GmailSyncScheduler.requestAuthorizationUrl()
                 Ui.post {
-                    android.app.AlertDialog.Builder(k.ctx)
-                        .setTitle("Hubungkan Gmail")
-                        .setMessage((info.note?.let { "$it\n\n" } ?: "") + info.authorizationUrl)
-                        .setPositiveButton("Buka Browser") { _, _ ->
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.authorizationUrl)))
-                            } catch (_: Exception) {
-                                k.toast("Tidak bisa membuka browser. Salin URL dari pesan ini.")
-                            }
+                    if (!alive) return@post
+                    ConfirmSheet.show(
+                        host = host,
+                        iconRes = R.drawable.ic_bell,
+                        iconBg = k.SOFT,
+                        iconTint = k.PRIMARY,
+                        title = "Hubungkan Gmail",
+                        message = (info.note?.let { "$it\n\n" } ?: "") + info.authorizationUrl,
+                        primaryLabel = "Buka Browser",
+                        secondaryLabel = "Tutup",
+                    ) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.authorizationUrl)))
+                        } catch (_: Exception) {
+                            k.toast("Tidak bisa membuka browser. Salin URL dari pesan ini.")
                         }
-                        .setNegativeButton("Tutup", null)
-                        .show()
+                    }
                 }
             } catch (e: Exception) {
                 val code = (e as? CaptureApiException)?.errorCode
-                Ui.post { k.alert("Gagal menghubungkan Gmail", "${code ?: "ERROR"}: ${e.message ?: "unknown"}") }
+                Ui.post {
+                    if (!alive) return@post
+                    ConfirmSheet.show(
+                        host = host,
+                        iconRes = R.drawable.ic_alert,
+                        iconBg = k.WARN_SOFT,
+                        iconTint = k.WARN_DARK,
+                        title = "Gagal menghubungkan Gmail",
+                        message = "${code ?: "ERROR"}: ${e.message ?: "unknown"}",
+                        primaryLabel = "Mengerti",
+                        secondaryLabel = null,
+                    ) {}
+                }
             }
         }
     }
@@ -964,7 +1115,15 @@ class AppSettingsPage : BasePageFragment() {
         try {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         } catch (_: Exception) {
-            k.alert("Pengaturan notifikasi", "Buka Pengaturan Android > Notification access > aktifkan Habung.")
+            ConfirmSheet.info(
+                host = host,
+                iconRes = R.drawable.ic_lock,
+                iconBg = k.SOFT,
+                iconTint = k.PRIMARY,
+                title = "Pengaturan notifikasi",
+                message = "Buka Pengaturan Android > Notification access > aktifkan Habung.",
+                buttonLabel = "Mengerti",
+            )
         }
     }
 
