@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import id.habung.app.R
 import id.habung.app.data.ApiResult
 import id.habung.app.ui.common.BasePageFragment
+import id.habung.app.ui.common.CarouselIndicatorView
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.Icons
 import id.habung.app.ui.common.MATCH
@@ -195,34 +196,79 @@ class HomeFragment : BasePageFragment() {
             emptyWallet.addView(addBtn, MATCH, WRAP, mt = 12)
             col.addView(emptyWallet, k.lp(MATCH, WRAP, mt = 10))
         } else {
+            val walletItems = ArrayList<JSONObject>()
+            for (i in 0 until wallets.length()) {
+                wallets.optJSONObject(i)?.let { walletItems.add(it) }
+            }
             val hScroll = HorizontalScrollView(k.ctx)
             hScroll.isHorizontalScrollBarEnabled = false
             hScroll.overScrollMode = View.OVER_SCROLL_NEVER
             hScroll.clipToPadding = false
+            val gap = 10
+            val metrics = k.ctx.resources.displayMetrics
+            val containerPx = (metrics.widthPixels - k.dp(32)).coerceAtLeast(k.dp(220))
+            val gapPx = k.dp(gap)
+            val baseCardWidth = if (walletItems.size <= 1) containerPx else (containerPx - gapPx) / 2
             val cardsRow = LinearLayout(k.ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, k.dp(2), k.dp(8), k.dp(6))
+                setPadding(0, k.dp(2), 0, k.dp(6))
             }
-            for (i in 0 until wallets.length()) {
-                val w = wallets.optJSONObject(i) ?: continue
-                cardsRow.addView(walletCard(w, hide), k.lp(k.dp(166), WRAP, mr = 10))
+            walletItems.forEachIndexed { index, w ->
+                val isLast = index == walletItems.lastIndex
+                val cardWidth = if (walletItems.size == 2 && index == 1) {
+                    containerPx - gapPx - baseCardWidth
+                } else {
+                    baseCardWidth
+                }
+                val cardLp = LinearLayout.LayoutParams(cardWidth, WRAP)
+                if (!isLast) cardLp.rightMargin = gapPx
+                cardsRow.addView(walletCard(w, hide), cardLp)
             }
             hScroll.addView(cardsRow)
             col.addView(hScroll, k.lp(MATCH, WRAP, mt = 8))
 
-            // pager dots
-            val dots = k.row(Gravity.CENTER_VERTICAL)
-            for (i in 0 until wallets.length()) {
-                val dot = View(k.ctx)
-                if (i == 0) {
-                    dot.background = k.shape(k.DARK, 4f)
-                    dots.addView(dot, k.lp(k.dp(18), k.dp(5), mr = 5))
-                } else {
-                    dot.background = k.circleBg(0xFFCDD9D0.toInt(), 5, rippleColor = null)
-                    dots.addView(dot, k.lp(k.dp(5), k.dp(5), mr = 5))
+            // Scroll indicator only appears when the wallets overflow the viewport. The thumb
+            // stretches with the visible fraction and slides with the horizontal scroll offset.
+            val indicator = CarouselIndicatorView(k.ctx).apply {
+                trackColor = 0xFFDCE7DE.toInt()
+                thumbColor = k.DARK
+                visibility = View.GONE
+            }
+            col.addView(indicator, k.lp(k.dp(64), k.dp(5), mt = 7, ml = 2))
+            var appliedContainerPx = -1
+            fun alignCardsToContainer(availablePx: Int) {
+                if (availablePx <= 0 || availablePx == appliedContainerPx) return
+                appliedContainerPx = availablePx
+                val base = if (walletItems.size <= 1) availablePx else (availablePx - gapPx) / 2
+                for (i in 0 until cardsRow.childCount) {
+                    val child = cardsRow.getChildAt(i)
+                    val w = if (walletItems.size == 2 && i == 1) availablePx - gapPx - base else base
+                    val childLp = child.layoutParams as LinearLayout.LayoutParams
+                    if (childLp.width != w) {
+                        childLp.width = w
+                        child.layoutParams = childLp
+                    }
                 }
             }
-            col.addView(dots, k.lp(WRAP, WRAP, mt = 4, ml = 2))
+            fun updateCarouselIndicator() {
+                val viewport = hScroll.width.toFloat()
+                val content = cardsRow.width.toFloat()
+                if (viewport <= 0f || content <= viewport + 1f) {
+                    indicator.visibility = View.GONE
+                    return
+                }
+                indicator.visibility = View.VISIBLE
+                val maxScroll = (content - viewport).coerceAtLeast(1f)
+                indicator.visibleFraction = viewport / content
+                indicator.scrollFraction = hScroll.scrollX / maxScroll
+            }
+            hScroll.setOnScrollChangeListener { _, _, _, _, _ -> updateCarouselIndicator() }
+            hScroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                alignCardsToContainer(hScroll.width)
+                updateCarouselIndicator()
+            }
+            cardsRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateCarouselIndicator() }
+            hScroll.post { updateCarouselIndicator() }
         }
 
         // ----- Perlu ditinjau (di bawah Dompet saya) -----
@@ -333,7 +379,19 @@ class HomeFragment : BasePageFragment() {
             }
             shown.forEachIndexed { idx, tx ->
                 if (TransferHistoryUi.isTransfer(tx)) {
-                    txCard.addView(TransferHistoryUi.row(host, tx, hide), MATCH, WRAP)
+                    txCard.addView(
+                        TransferHistoryUi.row(
+                            host,
+                            tx,
+                            hide,
+                            forceExpanded = true,
+                            hideToggle = true,
+                            flatChildren = true,
+                            showDateTime = true,
+                        ),
+                        MATCH,
+                        WRAP,
+                    )
                 } else {
                     txCard.addView(txRow(tx, hide), MATCH, WRAP)
                 }
@@ -426,11 +484,14 @@ class HomeFragment : BasePageFragment() {
         col.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1), MATCH, WRAP)
         val catName = Ui.optString(cat, "name").orEmpty().ifBlank { null }
         val counterpartName = Ui.optString(tx.optJSONObject("transferCounterpart"), "name")
-        val sub = if (counterpartName.isNotBlank() && type.uppercase().startsWith("TRANSFER")) {
-            val own = Ui.optString(acc, "name")
-            if (type.uppercase() == "TRANSFER_OUT") "$own → $counterpartName" else "$counterpartName → $own"
-        } else {
-            TxFormat.subtitle(type, Ui.optString(acc, "name"), catName)
+        val occurredLabel = Ui.formatDateTimeCompact(Ui.optString(tx, "occurredAt"))
+        val sub = when {
+            occurredLabel.isNotBlank() -> occurredLabel
+            counterpartName.isNotBlank() && type.uppercase().startsWith("TRANSFER") -> {
+                val own = Ui.optString(acc, "name")
+                if (type.uppercase() == "TRANSFER_OUT") "$own → $counterpartName" else "$counterpartName → $own"
+            }
+            else -> TxFormat.subtitle(type, Ui.optString(acc, "name"), catName)
         }
         col.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
         row.addView(col, k.lp(0, WRAP, 1f))

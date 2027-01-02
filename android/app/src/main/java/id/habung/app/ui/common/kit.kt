@@ -49,6 +49,7 @@ import id.habung.app.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -153,12 +154,13 @@ class Kit(val ctx: Context) {
         return d
     }
 
-    fun topRounded(bg: Int, radiusDp: Float = 28f): GradientDrawable {
+    fun topRounded(bg: Int, radiusDp: Float = 28f, stroke: Int? = null, strokeDp: Float = 1f): GradientDrawable {
         val r = dpf(radiusDp)
         val d = GradientDrawable()
         d.shape = GradientDrawable.RECTANGLE
         d.setColor(bg)
         d.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+        if (stroke != null) d.setStroke(dp(strokeDp).coerceAtLeast(1), stroke)
         return d
     }
 
@@ -976,49 +978,181 @@ class Kit(val ctx: Context) {
         }
     }
 
-    /** Themed date picker bottom sheet (hari / bulan / tahun) matching the time picker. */
+    /** Themed date picker bottom sheet: calendar grid + manual day/month/year inputs. */
     fun showDatePicker(initial: LocalDate = LocalDate.now(), onPicked: (LocalDate) -> Unit) {
         val sheet = bottomSheet()
         val content = sheet.content
-        content.setPadding(dp(20), 0, dp(20), dp(24))
+        content.setPadding(dp(20), 0, dp(20), dp(20))
         content.addView(text("Pilih tanggal", 20f, INK, "bold"), LinearLayout.LayoutParams(MATCH, WRAP))
         content.addView(
-            text("Atur hari, bulan, dan tahun transaksi.", 12.5f, MUTED),
-            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3); bottomMargin = dp(14) },
+            text("Ketuk kalender atau ketik tanggal secara manual.", 12.5f, MUTED),
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3); bottomMargin = dp(12) },
         )
-        val row = row(Gravity.TOP)
+
+        var selected = initial
+        var shownMonth = YearMonth.from(initial)
+        var syncingInputs = false
         val inputs = ArrayList<EditText>()
+        val monthLabel = text("", 14f, INK, "bold", Gravity.CENTER)
+        val gridHolder = column()
+        val monthRow = row(Gravity.CENTER_VERTICAL)
+        val prevBtn = circleButton(R.drawable.ic_arrow_left, 34, SOFT, INK)
+        val nextBtn = FrameLayout(ctx).apply {
+            background = circleBg(SOFT, 34)
+            addView(icon(R.drawable.ic_arrow_left, 18, INK), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            rotation = 180f
+        }
+        monthRow.addView(prevBtn, lp(dp(34), dp(34)))
+        monthRow.addView(monthLabel, lp(0, WRAP, 1f, mr = 4, ml = 4))
+        monthRow.addView(nextBtn, lp(dp(34), dp(34)))
+        content.addView(monthRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val weekRow = row(Gravity.CENTER)
+        weekRow.setPadding(0, dp(8), 0, dp(4))
+        listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").forEach { name ->
+            val tv = text(name, 10.5f, MUTED, "semi", Gravity.CENTER)
+            weekRow.addView(tv, lp(0, WRAP, 1f))
+        }
+        content.addView(weekRow, LinearLayout.LayoutParams(MATCH, WRAP))
+        content.addView(gridHolder, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        fun updateInputs() {
+            syncingInputs = true
+            inputs[0].setText("%02d".format(selected.dayOfMonth))
+            inputs[1].setText("%02d".format(selected.monthValue))
+            inputs[2].setText("%04d".format(selected.year))
+            syncingInputs = false
+        }
+
+        fun renderCalendar() {
+            monthLabel.text = "${Ui.MONTHS_FULL[shownMonth.monthValue - 1]} ${shownMonth.year}"
+            gridHolder.removeAllViews()
+            val first = shownMonth.atDay(1)
+            val leading = first.dayOfWeek.value - 1 // Monday first
+            val days = shownMonth.lengthOfMonth()
+            val today = LocalDate.now()
+            var day = 1 - leading
+            while (day <= days) {
+                val week = row(Gravity.CENTER)
+                repeat(7) {
+                    val cellDate = try {
+                        if (day >= 1 && day <= days) shownMonth.atDay(day) else null
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val cell = FrameLayout(ctx)
+                    val label = text(
+                        if (cellDate != null) cellDate.dayOfMonth.toString() else "",
+                        13f,
+                        if (cellDate == selected) WHITE else INK,
+                        if (cellDate == selected || cellDate == today) "bold" else "regular",
+                        Gravity.CENTER,
+                    )
+                    label.gravity = Gravity.CENTER
+                    val bg = when {
+                        cellDate == selected -> shape(PRIMARY, 12f)
+                        cellDate == today -> shape(SOFT, 12f, PRIMARY, 1f)
+                        else -> null
+                    }
+                    val circle = TextView(ctx).apply {
+                        text = label.text
+                        textSize = 13f
+                        gravity = Gravity.CENTER
+                        includeFontPadding = false
+                        typeface = label.typeface
+                        setTextColor(label.currentTextColor)
+                        if (bg != null) background = bg
+                    }
+                    cell.addView(circle, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+                    if (cellDate != null) {
+                        cell.isClickable = true
+                        cell.setOnClickListener {
+                            selected = cellDate
+                            shownMonth = YearMonth.from(cellDate)
+                            updateInputs()
+                            renderCalendar()
+                        }
+                    }
+                    week.addView(cell, lp(0, dp(38), 1f))
+                    day++
+                }
+                gridHolder.addView(week, LinearLayout.LayoutParams(MATCH, WRAP))
+            }
+        }
+
+        // Manual entry stays available alongside the calendar.
+        val inputRow = row(Gravity.TOP)
+        inputRow.setPadding(0, dp(8), 0, 0)
         listOf(
             Triple("Hari", "%02d".format(initial.dayOfMonth), 2),
             Triple("Bulan", "%02d".format(initial.monthValue), 2),
             Triple("Tahun", "%04d".format(initial.year), 4),
         ).forEachIndexed { idx, (label, value, maxLen) ->
             val col = column()
-            col.addView(text(label, 12f, INK, "semi"), LinearLayout.LayoutParams(MATCH, WRAP))
-            val e = plainEdit("00", value, numeric = true, minHeightDp = 50)
+            col.addView(text(label, 11.5f, INK, "semi"), LinearLayout.LayoutParams(MATCH, WRAP))
+            val e = plainEdit("00", value, numeric = true, minHeightDp = 46)
             e.filters = arrayOf(InputFilter.LengthFilter(maxLen))
             e.gravity = Gravity.CENTER
             e.setPadding(dp(4), 0, dp(4), 0)
-            col.addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            e.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (syncingInputs) return
+                    val d = inputs.getOrNull(0)?.text?.toString()?.trim()?.toIntOrNull()
+                    val m = inputs.getOrNull(1)?.text?.toString()?.trim()?.toIntOrNull()
+                    val y = inputs.getOrNull(2)?.text?.toString()?.trim()?.toIntOrNull()
+                    if (d != null && m != null && y != null && y in 1900..2100 && m in 1..12) {
+                        val parsed = try {
+                            LocalDate.of(y, m, d)
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (parsed != null) {
+                            selected = parsed
+                            shownMonth = YearMonth.from(parsed)
+                            renderCalendar()
+                        }
+                    }
+                }
+            })
+            col.addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(5) })
             inputs.add(e)
-            row.addView(col, lp(0, WRAP, if (idx == 2) 1.35f else 1f, ml = if (idx == 0) 0 else 8))
+            inputRow.addView(col, lp(0, WRAP, if (idx == 2) 1.35f else 1f, ml = if (idx == 0) 0 else 8))
         }
-        content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        content.addView(inputRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
         val quickRow = row(Gravity.CENTER_VERTICAL)
+        quickRow.setPadding(0, dp(10), 0, 0)
         fun setDate(d: LocalDate) {
-            inputs[0].setText("%02d".format(d.dayOfMonth))
-            inputs[1].setText("%02d".format(d.monthValue))
-            inputs[2].setText("%04d".format(d.year))
+            selected = d
+            shownMonth = YearMonth.from(d)
+            updateInputs()
+            renderCalendar()
         }
         listOf("Hari ini" to LocalDate.now(), "Besok" to LocalDate.now().plusDays(1)).forEach { (label, value) ->
-            val chip = chip(label, false) { setDate(value) }
-            quickRow.addView(chip, lp(WRAP, WRAP, mr = 8))
+            val quick = chip(label, false) { setDate(value) }
+            quickRow.addView(quick, lp(WRAP, WRAP, mr = 8))
         }
-        content.addView(quickRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        content.addView(quickRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
         val hint = text("", 12f, RED, lineMult = 1.3f)
-        content.addView(hint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        content.addView(hint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+
         val save = btnPrimary("Simpan tanggal")
-        content.addView(save, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+        val footer = column()
+        footer.setPadding(dp(20), dp(8), dp(20), dp(16))
+        footer.addView(save, LinearLayout.LayoutParams(MATCH, WRAP))
+        sheet.setFooter(footer)
+
+        prevBtn.setOnClickListener {
+            shownMonth = shownMonth.minusMonths(1)
+            renderCalendar()
+        }
+        nextBtn.setOnClickListener {
+            shownMonth = shownMonth.plusMonths(1)
+            renderCalendar()
+        }
         save.setOnClickListener {
             val day = inputs[0].text.toString().trim().toIntOrNull()
             val month = inputs[1].text.toString().trim().toIntOrNull()
@@ -1039,6 +1173,7 @@ class Kit(val ctx: Context) {
             onPicked(picked)
             sheet.dismiss()
         }
+        renderCalendar()
         sheet.show()
     }
 
@@ -1070,30 +1205,115 @@ class Kit(val ctx: Context) {
         private fun openSheet() {
             val sheet = bottomSheet()
             val content = sheet.content
-            content.setPadding(dp(20), 0, dp(20), dp(24))
+            content.setPadding(dp(20), 0, dp(20), dp(16))
             content.addView(text("Pilih waktu", 20f, INK, "bold"), LinearLayout.LayoutParams(MATCH, WRAP))
             content.addView(
-                text("Atur jam, menit, dan detik transaksi.", 12.5f, MUTED),
-                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3); bottomMargin = dp(14) },
+                text("Putar jam atau ketik jam, menit, dan detik.", 12.5f, MUTED),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(3); bottomMargin = dp(10) },
             )
-            val row = row(Gravity.TOP)
+
+            var hour = time.hour
+            var minute = time.minute
+            var second = time.second
+            var modeHour = true
+            var syncing = false
+
+            val dial = ClockDialView(ctx)
+            val hourTab = text("", 13f, INK, "bold", Gravity.CENTER)
+            val minuteTab = text("", 13f, INK, "bold", Gravity.CENTER)
+            val tabRow = row(Gravity.CENTER_VERTICAL)
+            tabRow.addView(hourTab, lp(0, dp(40), 1f, mr = 5))
+            tabRow.addView(minuteTab, lp(0, dp(40), 1f, ml = 5))
+            content.addView(tabRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
+            val dialHolder = FrameLayout(ctx)
+            dialHolder.addView(dial, FrameLayout.LayoutParams(dp(196), dp(196), Gravity.CENTER))
+            content.addView(dialHolder, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(4)
+            })
+
+            val inputRow = row(Gravity.TOP)
             val inputs = ArrayList<EditText>()
-            listOf("Jam" to time.hour, "Menit" to time.minute, "Detik" to time.second).forEachIndexed { idx, (label, value) ->
+            listOf("Jam" to hour, "Menit" to minute, "Detik" to second).forEachIndexed { idx, (label, value) ->
                 val col = column()
-                col.addView(text(label, 12f, INK, "semi"), LinearLayout.LayoutParams(MATCH, WRAP))
-                val e = plainEdit("00", "%02d".format(value), numeric = true, minHeightDp = 50)
+                col.addView(text(label, 11.5f, INK, "semi"), LinearLayout.LayoutParams(MATCH, WRAP))
+                val e = plainEdit("00", "%02d".format(value), numeric = true, minHeightDp = 46)
                 e.filters = arrayOf(InputFilter.LengthFilter(2))
                 e.gravity = Gravity.CENTER
                 e.setPadding(dp(4), 0, dp(4), 0)
-                col.addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+                col.addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(5) })
                 inputs.add(e)
-                row.addView(col, lp(0, WRAP, 1f, ml = if (idx == 0) 0 else 8))
+                inputRow.addView(col, lp(0, WRAP, 1f, ml = if (idx == 0) 0 else 8))
             }
-            content.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+            content.addView(inputRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
+            fun syncInputs() {
+                syncing = true
+                inputs[0].setText("%02d".format(hour))
+                inputs[1].setText("%02d".format(minute))
+                inputs[2].setText("%02d".format(second))
+                syncing = false
+            }
+
+            fun renderDial() {
+                hourTab.text = "Jam %02d".format(hour)
+                minuteTab.text = "Menit %02d".format(minute)
+                val hourSel = modeHour
+                hourTab.background = rect(if (hourSel) PRIMARY else SOFT, 12f, if (hourSel) null else LINE, 1f, ripple = true)
+                hourTab.setTextColor(if (hourSel) WHITE else INK)
+                minuteTab.background = rect(if (!hourSel) PRIMARY else SOFT, 12f, if (!hourSel) null else LINE, 1f, ripple = true)
+                minuteTab.setTextColor(if (!hourSel) WHITE else INK)
+                dial.modeHour = modeHour
+                dial.hour = hour
+                dial.minute = minute
+                dial.invalidate()
+            }
+
+            inputs.forEachIndexed { idx, e ->
+                e.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        if (syncing) return
+                        val v = s?.toString()?.trim()?.toIntOrNull() ?: return
+                        when (idx) {
+                            0 -> if (v in 0..23) { hour = v; renderDial() }
+                            1 -> if (v in 0..59) { minute = v; renderDial() }
+                            2 -> if (v in 0..59) { second = v }
+                        }
+                    }
+                })
+            }
+
+            hourTab.setOnClickListener {
+                modeHour = true
+                renderDial()
+            }
+            minuteTab.setOnClickListener {
+                modeHour = false
+                renderDial()
+            }
+            dial.onPickHour = { picked ->
+                hour = picked
+                syncInputs()
+                modeHour = false
+                renderDial()
+            }
+            dial.onPickMinute = { picked ->
+                minute = picked
+                syncInputs()
+                renderDial()
+            }
+
             val hint = text("", 12f, RED, lineMult = 1.3f)
-            content.addView(hint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+            content.addView(hint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+
             val save = btnPrimary("Simpan waktu")
-            content.addView(save, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) })
+            val footer = column()
+            footer.setPadding(dp(20), dp(8), dp(20), dp(16))
+            footer.addView(save, LinearLayout.LayoutParams(MATCH, WRAP))
+            sheet.setFooter(footer)
             save.setOnClickListener {
                 val h = inputs[0].text.toString().trim().toIntOrNull()
                 val m = inputs[1].text.toString().trim().toIntOrNull()
@@ -1107,6 +1327,7 @@ class Kit(val ctx: Context) {
                 onChange?.invoke(time)
                 sheet.dismiss()
             }
+            renderDial()
             sheet.show()
         }
     }
@@ -1233,14 +1454,60 @@ class Kit(val ctx: Context) {
         val scroll: ScrollView,
         internal val panel: LinearLayout,
         internal val handleRow: LinearLayout,
+        internal val footer: LinearLayout,
     ) {
         private var closing = false
         private var openAnim: ValueAnimator? = null
         private var closeAnim: ValueAnimator? = null
         private var dimAnim: ValueAnimator? = null
+        private var maxPanelFraction: Float = 0.5f
+        private var footerHeightPx: Int = 0
 
         init {
             setupHandleDrag()
+            handleRow.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateScrollReserve() }
+        }
+
+        internal fun configureMaxHeight(fraction: Float) {
+            maxPanelFraction = fraction.coerceIn(0.25f, 0.95f)
+            (scroll as? BoundedScrollView)?.maxHeightFraction = maxPanelFraction
+            updateScrollReserve()
+        }
+
+        private fun updateScrollReserve() {
+            val bounded = scroll as? BoundedScrollView ?: return
+            val screenH = ctx.resources.displayMetrics.heightPixels
+            val panelCap = (screenH * maxPanelFraction).toInt()
+            val handleContentH = if (handleRow.height > 0) handleRow.height else dp(24)
+            val handleH = dp(8) + handleContentH
+            val footerH = if (footer.visibility == View.VISIBLE) footerHeightPx else 0
+            bounded.heightCapPx = panelCap
+            bounded.reservedHeightPx = (handleH + footerH).coerceAtLeast(0)
+            scroll.requestLayout()
+        }
+
+        /**
+         * Pins [view] below the scrolling content so primary actions such as "Simpan" stay
+         * visible even when the sheet is capped to half of the screen and the form scrolls.
+         */
+        fun setFooter(view: View) {
+            footer.removeAllViews()
+            footer.addView(view, LinearLayout.LayoutParams(MATCH, WRAP))
+            footer.visibility = View.VISIBLE
+            val widthSpec = View.MeasureSpec.makeMeasureSpec(
+                ctx.resources.displayMetrics.widthPixels,
+                View.MeasureSpec.AT_MOST,
+            )
+            view.measure(widthSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            footerHeightPx = view.measuredHeight
+            footer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                val h = footer.height
+                if (h > 0 && h != footerHeightPx) {
+                    footerHeightPx = h
+                    updateScrollReserve()
+                }
+            }
+            updateScrollReserve()
         }
 
         /** Shows the dialog and slides the sheet up from the bottom with a fading dim. */
@@ -1386,7 +1653,11 @@ class Kit(val ctx: Context) {
 
     }
 
-    fun bottomSheet(bg: Int = BG, onDismiss: (() -> Unit)? = null): Sheet {
+    fun bottomSheet(
+        bg: Int = BG,
+        onDismiss: (() -> Unit)? = null,
+        maxHeightFraction: Float = 0.5f,
+    ): Sheet {
         val dialog = SheetDialog(ctx)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root = FrameLayout(ctx)
@@ -1404,8 +1675,12 @@ class Kit(val ctx: Context) {
         scroll.isFillViewport = false
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
+        scroll.maxHeightFraction = maxHeightFraction
         scroll.addView(content, ViewGroup.LayoutParams(MATCH, WRAP))
         col.addView(scroll, LinearLayout.LayoutParams(MATCH, WRAP))
+        val footer = column()
+        footer.visibility = View.GONE
+        col.addView(footer, LinearLayout.LayoutParams(MATCH, WRAP))
         root.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
         dialog.setContentView(root)
         dialog.window?.apply {
@@ -1428,11 +1703,19 @@ class Kit(val ctx: Context) {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            scroll.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
+            val bottomInset = maxOf(bars.bottom, ime.bottom)
+            if (footer.visibility == View.VISIBLE) {
+                scroll.setPadding(bars.left, 0, bars.right, 0)
+                footer.setPadding(bars.left, 0, bars.right, bottomInset)
+            } else {
+                scroll.setPadding(bars.left, 0, bars.right, bottomInset)
+            }
             insets
         }
         if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
-        return Sheet(dialog, content, scroll, col, handleRow)
+        return Sheet(dialog, content, scroll, col, handleRow, footer).also {
+            it.configureMaxHeight(maxHeightFraction)
+        }
     }
 
     // ---------- skeleton loaders ----------
@@ -1494,18 +1777,187 @@ class Kit(val ctx: Context) {
  * become unreachable.
  */
 class BoundedScrollView(context: Context) : ScrollView(context) {
-    var maxHeightFraction: Float = 0.86f
+    var maxHeightFraction: Float = 0.5f
+    /** Hard cap for the whole sheet panel, when set; [reservedHeightPx] is subtracted from it. */
+    var heightCapPx: Int? = null
+    var reservedHeightPx: Int = 0
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mode = MeasureSpec.getMode(heightMeasureSpec)
         val size = MeasureSpec.getSize(heightMeasureSpec)
-        val cap = (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
+        val baseCap = heightCapPx ?: (resources.displayMetrics.heightPixels * maxHeightFraction).toInt()
+        val cap = (baseCap - reservedHeightPx).coerceAtLeast((140 * resources.displayMetrics.density).toInt())
         val spec = if (mode == MeasureSpec.UNSPECIFIED || size > cap) {
             MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
         } else {
             heightMeasureSpec
         }
         super.onMeasure(widthMeasureSpec, spec)
+    }
+}
+
+/** 24-hour clock dial used by [Kit.TimeField] (outer 00–11, inner 12–23; minute ring 00–55). */
+class ClockDialView(context: Context) : View(context) {
+    var modeHour: Boolean = true
+    var hour: Int = 0
+    var minute: Int = 0
+    var onPickHour: ((Int) -> Unit)? = null
+    var onPickMinute: ((Int) -> Unit)? = null
+
+    private val density = resources.displayMetrics.density
+    private val sp = resources.displayMetrics.scaledDensity
+    private val primary = Color.parseColor("#005541")
+    private val ink = Color.parseColor("#132C24")
+    private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#F7F9F2")
+    }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.parseColor("#E1E9DE")
+        strokeWidth = 1.5f * density
+    }
+    private val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        color = primary
+        alpha = 140
+        strokeWidth = 2f * density
+    }
+    private val selectedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = primary
+    }
+    private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = ink
+        textSize = 13f * sp
+    }
+    private val selectedNumberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        color = Color.WHITE
+        textSize = 13f * sp
+    }
+    private val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = primary
+    }
+
+    init {
+        isClickable = true
+        isFocusable = true
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val size = when {
+            w > 0 && h > 0 -> minOf(w, h)
+            w > 0 -> w
+            h > 0 -> h
+            else -> (196 * density).toInt()
+        }
+        setMeasuredDimension(size, size)
+    }
+
+    private fun drawNumber(canvas: Canvas, label: String, x: Float, y: Float, selected: Boolean, highlightR: Float) {
+        if (selected) canvas.drawCircle(x, y, highlightR, selectedPaint)
+        val paint = if (selected) selectedNumberPaint else numberPaint
+        val baseline = y - (paint.descent() + paint.ascent()) / 2f
+        canvas.drawText(label, x, baseline, paint)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val cx = w / 2f
+        val cy = h / 2f
+        val radius = minOf(w, h) / 2f - 2f * density
+        canvas.drawCircle(cx, cy, radius, facePaint)
+        canvas.drawCircle(cx, cy, radius, ringPaint)
+
+        val outerR = radius * 0.78f
+        val innerR = radius * 0.49f
+        val highlightR = radius * 0.125f
+
+        if (modeHour) {
+            val selectedHour = hour.coerceIn(0, 23)
+            val innerSelected = selectedHour >= 12
+            val idx = selectedHour % 12
+            val targetR = if (innerSelected) innerR else outerR
+            val rad = Math.toRadians((idx * 30).toDouble())
+            val tx = cx + targetR * kotlin.math.sin(rad).toFloat()
+            val ty = cy - targetR * kotlin.math.cos(rad).toFloat()
+            canvas.drawLine(cx, cy, tx, ty, handPaint)
+
+            for (i in 0 until 12) {
+                val a = Math.toRadians((i * 30).toDouble())
+                val ox = cx + outerR * kotlin.math.sin(a).toFloat()
+                val oy = cy - outerR * kotlin.math.cos(a).toFloat()
+                drawNumber(canvas, i.toString().padStart(2, '0'), ox, oy, selectedHour == i, highlightR)
+                val ix = cx + innerR * kotlin.math.sin(a).toFloat()
+                val iy = cy - innerR * kotlin.math.cos(a).toFloat()
+                drawNumber(canvas, (12 + i).toString(), ix, iy, selectedHour == 12 + i, highlightR)
+            }
+        } else {
+            val idx = ((minute.coerceIn(0, 59) + 2) / 5) % 12
+            val nearest = idx * 5
+            val rad = Math.toRadians((idx * 30).toDouble())
+            val tx = cx + outerR * kotlin.math.sin(rad).toFloat()
+            val ty = cy - outerR * kotlin.math.cos(rad).toFloat()
+            canvas.drawLine(cx, cy, tx, ty, handPaint)
+            for (i in 0 until 12) {
+                val a = Math.toRadians((i * 30).toDouble())
+                val x = cx + outerR * kotlin.math.sin(a).toFloat()
+                val y = cy - outerR * kotlin.math.cos(a).toFloat()
+                val value = i * 5
+                drawNumber(canvas, value.toString().padStart(2, '0'), x, y, nearest == value, highlightR)
+            }
+        }
+        canvas.drawCircle(cx, cy, 4f * density, centerPaint)
+    }
+
+    private var touching = false
+    private var touchHourMode = true
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touching = true
+                touchHourMode = modeHour
+                handleTouch(event.x, event.y, touchHourMode)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (touching) handleTouch(event.x, event.y, touchHourMode)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                touching = false
+                return true
+            }
+            else -> return super.onTouchEvent(event)
+        }
+    }
+
+    private fun handleTouch(x: Float, y: Float, hourMode: Boolean) {
+        val cx = width / 2f
+        val cy = height / 2f
+        val radius = minOf(width, height) / 2f
+        val dx = x - cx
+        val dy = y - cy
+        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (dist > radius * 1.05f || dist < radius * 0.08f) return
+        var angle = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), -dy.toDouble()))
+        if (angle < 0) angle += 360.0
+        val idx = (Math.round(angle / 30.0).toInt()) % 12
+        if (hourMode) {
+            val inner = dist < radius * 0.64f
+            val picked = if (inner) 12 + idx else idx
+            onPickHour?.invoke(picked)
+        } else {
+            onPickMinute?.invoke(idx * 5)
+        }
     }
 }
 

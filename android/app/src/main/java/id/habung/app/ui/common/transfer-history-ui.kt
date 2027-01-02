@@ -136,7 +136,15 @@ object TransferHistoryUi {
         return copy
     }
 
-    fun row(host: MainActivity, tx: JSONObject, hideAmount: Boolean = false): View {
+    fun row(
+        host: MainActivity,
+        tx: JSONObject,
+        hideAmount: Boolean = false,
+        forceExpanded: Boolean = false,
+        hideToggle: Boolean = false,
+        flatChildren: Boolean = false,
+        showDateTime: Boolean = true,
+    ): View {
         val k = host.kit
         val info = info(tx)
         val type = Ui.optString(tx, "type").uppercase()
@@ -145,7 +153,7 @@ object TransferHistoryUi {
         // ---------- parent row ----------
         val parent = k.row(Gravity.CENTER_VERTICAL)
         parent.background = k.rect(k.WHITE, 0f, ripple = true)
-        parent.setPadding(k.dp(16), k.dp(12), k.dp(12), k.dp(12))
+        parent.setPadding(k.dp(16), k.dp(12), k.dp(if (hideToggle) 16 else 12), k.dp(12))
         parent.addView(
             k.iconTile(R.drawable.ic_swap, k.TILE_BLUE, k.BLUE, 40, 12f, 20),
             k.lp(k.dp(40), k.dp(40), mr = 12),
@@ -159,7 +167,14 @@ object TransferHistoryUi {
         }
         val title = description.ifBlank { route }
         col.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1), MATCH, WRAP)
-        val subtitle = if (description.isNotBlank()) route else "Transfer antar akun"
+        val occurredLabel = Ui.formatDateTimeCompact(Ui.optString(tx, "occurredAt"))
+        val subtitle = if (showDateTime && occurredLabel.isNotBlank()) {
+            occurredLabel
+        } else if (description.isNotBlank()) {
+            route
+        } else {
+            "Transfer antar akun"
+        }
         col.addView(k.text(subtitle, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))
         parent.addView(col, k.lp(0, WRAP, 1f))
 
@@ -172,18 +187,27 @@ object TransferHistoryUi {
         parent.addView(amountTv, k.lp(WRAP, WRAP, ml = 6))
 
         val chevron = k.icon(R.drawable.ic_chevron_down, 18, k.PRIMARY)
-        val toggle = FrameLayout(k.ctx)
-        toggle.background = k.circleBg(k.SOFT, 36, rippleColor = 0x1F005541)
-        toggle.addView(chevron, FrameLayout.LayoutParams(k.dp(18), k.dp(18), Gravity.CENTER))
-        toggle.contentDescription = "Tampilkan rincian transfer"
-        toggle.isClickable = true
-        toggle.isFocusable = true
-        parent.addView(toggle, k.lp(k.dp(36), k.dp(36), ml = 6))
+        if (!hideToggle) {
+            val toggle = FrameLayout(k.ctx)
+            toggle.background = k.circleBg(k.SOFT, 36, rippleColor = 0x1F005541)
+            toggle.addView(chevron, FrameLayout.LayoutParams(k.dp(18), k.dp(18), Gravity.CENTER))
+            toggle.contentDescription = "Tampilkan rincian transfer"
+            toggle.isClickable = true
+            toggle.isFocusable = true
+            parent.addView(toggle, k.lp(k.dp(36), k.dp(36), ml = 6))
+        }
 
-        // ---------- child rows (hidden until expanded) ----------
+        // ---------- child rows (expanded by default when requested) ----------
         val children = k.column()
-        children.setPadding(k.dp(52), 0, k.dp(12), k.dp(12))
-        children.visibility = View.GONE
+        children.setPadding(
+            if (flatChildren) 0 else k.dp(52),
+            0,
+            if (flatChildren) 0 else k.dp(12),
+            if (flatChildren) 0 else k.dp(12),
+        )
+        var expanded = forceExpanded
+        children.visibility = if (expanded) View.VISIBLE else View.GONE
+        if (!hideToggle) chevron.rotation = if (expanded) 180f else 0f
 
         fun childRow(
             side: String,
@@ -196,8 +220,13 @@ object TransferHistoryUi {
             amountColor: Int,
         ): LinearLayout {
             val child = k.row(Gravity.CENTER_VERTICAL)
-            child.background = k.rect(k.SOFT, 12f, ripple = true)
-            child.setPadding(k.dp(10), k.dp(9), k.dp(10), k.dp(9))
+            if (!flatChildren) {
+                child.background = k.rect(k.SOFT, 12f, ripple = true)
+                child.setPadding(k.dp(10), k.dp(9), k.dp(10), k.dp(9))
+            } else {
+                child.background = null
+                child.setPadding(k.dp(16), k.dp(10), k.dp(16), k.dp(10))
+            }
             child.addView(k.iconTile(iconRes, tileBg, tint, 30, 10f, 16), k.lp(k.dp(30), k.dp(30), mr = 10))
             val text = k.column()
             text.addView(k.text(titleText, 12f, k.INK, "semi", maxLines = 1), MATCH, WRAP)
@@ -251,18 +280,28 @@ object TransferHistoryUi {
             amountTextValue = inAmountStr,
             amountColor = k.GREEN,
         )
+        fun divider() {
+            val d = View(k.ctx)
+            d.setBackgroundColor(k.LINE)
+            val inset = k.dp(if (flatChildren) 16 else 0)
+            children.addView(d, k.lp(MATCH, 1, ml = inset, mr = inset))
+        }
+        if (flatChildren) divider()
         children.addView(outChild, k.lp(MATCH, WRAP))
-        children.addView(inChild, k.lp(MATCH, WRAP, mt = 8))
+        if (flatChildren) divider() else children.addView(View(k.ctx), k.lp(MATCH, k.dp(8)))
+        children.addView(inChild, k.lp(MATCH, WRAP))
 
-        var expanded = false
-        toggle.setOnClickListener {
-            expanded = !expanded
-            children.visibility = if (expanded) View.VISIBLE else View.GONE
-            chevron.animate()
-                .rotation(if (expanded) 180f else 0f)
-                .setDuration(180L)
-                .start()
-            toggle.contentDescription = if (expanded) "Sembunyikan rincian transfer" else "Tampilkan rincian transfer"
+        if (!hideToggle) {
+            val toggle = parent.getChildAt(parent.childCount - 1)
+            toggle.setOnClickListener {
+                expanded = !expanded
+                children.visibility = if (expanded) View.VISIBLE else View.GONE
+                chevron.animate()
+                    .rotation(if (expanded) 180f else 0f)
+                    .setDuration(180L)
+                    .start()
+                toggle.contentDescription = if (expanded) "Sembunyikan rincian transfer" else "Tampilkan rincian transfer"
+            }
         }
         parent.isClickable = true
         parent.isFocusable = true

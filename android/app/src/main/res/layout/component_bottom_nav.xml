@@ -4,9 +4,8 @@
     <LinearLayout
         android:id="@+id/navPill"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="match_parent"
         android:layout_gravity="bottom"
-        android:background="@drawable/bg_nav_pill"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
@@ -164,7 +163,7 @@
         android:id="@+id/navAddButton"
         android:layout_width="46dp"
         android:layout_height="46dp"
-        android:layout_gravity="top|center_horizontal"
+        android:layout_gravity="center"
         android:background="@drawable/bg_nav_add"
         android:clickable="true"
         android:focusable="true">

@@ -201,10 +201,11 @@ class BudgetAddPage : BasePageFragment() {
 
         val periodPicker = k.picker("Pilih periode", "Periode anggaran")
         periodPicker.setOptions(listOf("MONTHLY" to "Bulanan", "WEEKLY" to "Mingguan", "DAILY" to "Harian"), selectFirst = false)
+        periodPicker.select("MONTHLY", "Bulanan")
         col.addView(k.fieldLabel("Periode"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
         col.addView(periodPicker.root, k.lp(MATCH, WRAP))
 
-        val amount = k.amountField()
+        val amount = k.groupedAmountField()
         col.addView(k.fieldLabel("Batas anggaran"), k.lp(MATCH, WRAP, mt = 14, mb = 6))
         col.addView(amount.root, k.lp(MATCH, WRAP))
 
@@ -225,15 +226,23 @@ class BudgetAddPage : BasePageFragment() {
         tip.addView(tipCol, k.lp(0, WRAP, 1f))
         col.addView(tip, k.lp(MATCH, WRAP))
 
+        val errorHint = k.text("", 12f, k.RED, lineMult = 1.3f)
+        errorHint.visibility = View.GONE
+        col.addView(errorHint, k.lp(MATCH, WRAP, mt = 10))
+
         val btn = k.btnPrimary("Simpan anggaran")
         btn.isEnabled = false
         btn.alpha = 0.5f
-        col.addView(btn, k.lp(MATCH, WRAP, mt = 16))
+        col.addView(btn, k.lp(MATCH, WRAP, mt = 10))
         attachRoot(scroll)
 
         var saving = false
+        fun setError(message: String) {
+            errorHint.text = message
+            errorHint.visibility = if (message.isBlank()) View.GONE else View.VISIBLE
+        }
         fun refreshBtn() {
-            val ready = !saving && categoryId != null && periodPicker.selectedKey != null && (amount.text.toLongOrNull() ?: 0L) > 0
+            val ready = !saving && categoryId != null && periodPicker.selectedKey != null && k.rawAmount(amount) > 0
             btn.isEnabled = ready
             btn.alpha = if (ready) 1f else 0.5f
         }
@@ -250,6 +259,7 @@ class BudgetAddPage : BasePageFragment() {
         apiGet("/categories", mapOf("type" to "EXPENSE")) { res ->
             if (!res.ok) {
                 catPicker.setHint("Gagal memuat kategori")
+                setError("Gagal memuat kategori: " + apiError(res))
                 k.toast("Gagal memuat kategori: " + apiError(res))
                 return@apiGet
             }
@@ -268,20 +278,21 @@ class BudgetAddPage : BasePageFragment() {
             categories = opts
             catPicker.placeholder = if (opts.isEmpty()) "Belum ada kategori pengeluaran" else "Pilih kategori"
             catPicker.setOptions(opts, selectFirst = false)
+            catPicker.select(null, null)
             if (opts.isEmpty()) {
-                // refresh placeholder text even when no selection
-                catPicker.select(null, null)
+                setError("Belum ada kategori pengeluaran. Tambahkan kategori dulu.")
             }
         }
 
         btn.setOnClickListener {
             val cat = categoryId
             val per = periodPicker.selectedKey
-            val amt = amount.text.toLongOrNull() ?: 0L
+            val amt = k.rawAmount(amount)
             if (cat == null) { k.toast("Pilih kategori terlebih dahulu"); return@setOnClickListener }
             if (per == null) { k.toast("Pilih periode anggaran"); return@setOnClickListener }
             if (amt <= 0) { k.toast("Masukkan batas anggaran"); return@setOnClickListener }
             saving = true
+            setError("")
             refreshBtn()
             val body = JSONObject()
                 .put("categoryId", cat)
@@ -297,7 +308,9 @@ class BudgetAddPage : BasePageFragment() {
                     host.notifyDataChanged()
                     host.onBackPressedDispatcher.onBackPressed()
                 } else {
-                    k.toast("Gagal menyimpan: " + apiError(res))
+                    val message = apiError(res)
+                    setError("Gagal menyimpan: $message")
+                    k.toast("Gagal menyimpan: $message")
                 }
             }
         }

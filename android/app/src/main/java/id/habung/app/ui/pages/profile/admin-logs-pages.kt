@@ -1,10 +1,14 @@
 package id.habung.app.ui.pages.profile
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import id.habung.app.R
 import id.habung.app.ui.common.BasePageFragment
 import id.habung.app.ui.common.Chrome
 import id.habung.app.ui.common.MATCH
@@ -93,7 +97,7 @@ class AdminLogsPage : BasePageFragment() {
         val (scroll, col) = bareScroll(150, 18)
         scroll.setPadding(0, k.dp(10), 0, k.dp(150))
         col.setPadding(k.dp(18), 0, k.dp(18), 0)
-        header(col, "ADMIN", "Log Aktivitas", "Pantau aktivitas API, ingestion, auth, dan sistem untuk debugging.")
+        header(col, "ADMIN", "Log Aktivitas", "Pantau aktivitas API, ingestion, auth, dan sistem untuk debugging. Log lama (>14 hari) dibersihkan otomatis.")
 
         // Summary counters
         val summary = k.row(Gravity.CENTER_VERTICAL)
@@ -163,8 +167,21 @@ class AdminLogsPage : BasePageFragment() {
             topRow.addView(badge)
             topRow.addView(k.text(levelLabel(lvl), 10.5f, color, "bold"), k.lp(WRAP, WRAP, ml = 8))
             topRow.addView(k.text(formatTime(Ui.optString(item, "createdAt")), 10f, k.MUTED), k.lp(0, WRAP, 1f, Gravity.CENTER_VERTICAL, ml = 8))
+            val messageText = Ui.optString(item, "message").ifBlank { "-" }
+            val copyBtn = FrameLayout(k.ctx)
+            copyBtn.background = k.circleBg(k.SOFT, 28, rippleColor = 0x1F005541)
+            copyBtn.addView(k.icon(R.drawable.ic_copy, 14, k.PRIMARY), FrameLayout.LayoutParams(k.dp(14), k.dp(14), Gravity.CENTER))
+            copyBtn.isClickable = true
+            copyBtn.isFocusable = true
+            copyBtn.contentDescription = "Salin pesan log"
+            copyBtn.setOnClickListener {
+                val clipboard = k.ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("Habung log", messageText))
+                k.toast("Pesan log disalin.")
+            }
+            topRow.addView(copyBtn, k.lp(k.dp(28), k.dp(28), ml = 6))
             body.addView(topRow, MATCH, WRAP)
-            body.addView(k.text(Ui.optString(item, "message").ifBlank { "-" }, 12.5f, k.INK, "semi", lineMult = 1.35f), k.lp(MATCH, WRAP, mt = 5))
+            body.addView(k.text(messageText, 12.5f, k.INK, "semi", lineMult = 1.35f), k.lp(MATCH, WRAP, mt = 5))
             val action = Ui.optString(item, "action")
             val duration = if (item.has("durationMs") && !item.isNull("durationMs")) " · ${item.optInt("durationMs")} ms" else ""
             if (action.isNotBlank()) {
