@@ -77,7 +77,7 @@ object TransactionSheets {
         val k = host.kit
         val sheet = k.bottomSheet()
         val content = sheet.content
-        content.setPadding(k.dp(20), 0, k.dp(20), k.dp(24))
+        content.setPadding(k.dp(20), 0, k.dp(20), k.dp(12))
         val isTransfer = kind == "TRANSFER"
         val isIncome = kind == "INCOME"
         val title = when {
@@ -148,12 +148,21 @@ object TransactionSheets {
         content.addView(noteField.root, k.lp(MATCH, WRAP, mb = 14))
 
         val hint = k.text("", 12f, k.MUTED, lineMult = 1.3f)
-        content.addView(hint, k.lp(MATCH, WRAP, mb = 10))
-
+        hint.visibility = View.GONE
         val saveBtn = k.btnPrimary(if (isTransfer) "Simpan transfer" else "Simpan transaksi")
-        content.addView(saveBtn, k.lp(MATCH, WRAP))
         saveBtn.isEnabled = false
         saveBtn.alpha = 0.5f
+        val footer = k.column()
+        footer.setPadding(k.dp(20), k.dp(8), k.dp(20), k.dp(16))
+        footer.addView(hint, k.lp(MATCH, WRAP, mb = 6))
+        footer.addView(saveBtn, k.lp(MATCH, WRAP))
+        sheet.setFooter(footer)
+
+        fun setHintText(value: String, color: Int = k.MUTED) {
+            hint.text = value
+            hint.setTextColor(color)
+            hint.visibility = if (value.isBlank()) View.GONE else View.VISIBLE
+        }
 
         fun updateSaveState() {
             val amount = amountBox.text.toLongOrNull() ?: 0L
@@ -196,7 +205,7 @@ object TransactionSheets {
             override fun afterTextChanged(s: android.text.Editable?) { updateSaveState() }
         })
 
-        hint.text = "Memuat akun…"
+        setHintText("Memuat akun…")
         Ui.background {
             val accRes = host.api.request("GET", "/accounts", query = mapOf("limit" to "100"))
             val loadedAccounts = ArrayList<Acct>()
@@ -245,13 +254,13 @@ object TransactionSheets {
                 accounts = loadedAccounts
                 categories = loadedCategories
                 if (!accRes.ok) {
-                    hint.text = "Gagal memuat akun: " + accRes.errorSummary().lineSequence().first()
+                    setHintText("Gagal memuat akun: " + accRes.errorSummary().lineSequence().first(), k.RED)
                 } else if (accounts.isEmpty()) {
-                    hint.text = "Belum ada akun. Tambahkan akun dulu di tab Kelola."
+                    setHintText("Belum ada akun. Tambahkan akun dulu di tab Kelola.", k.WARN_DARK)
                 } else if (isTransfer && accounts.size < 2) {
-                    hint.text = "Butuh minimal dua akun untuk transfer."
+                    setHintText("Butuh minimal dua akun untuk transfer.", k.WARN_DARK)
                 } else {
-                    hint.text = if (isTransfer) "Pastikan akun asal dan tujuan berbeda." else ""
+                    setHintText(if (isTransfer) "Pastikan akun asal dan tujuan berbeda." else "")
                 }
                 renderAccounts()
                 catPicker?.setOptions(categories.map { it.id to it.name }, selectFirst = true)
@@ -283,8 +292,7 @@ object TransactionSheets {
                 }
             }
             saving = true
-            hint.setTextColor(k.MUTED)
-            hint.text = ""
+            setHintText("")
             updateSaveState()
             val note = noteField.text
             val occurredAt = Ui.isoForDateTime(dateField.date, timeField.time)
@@ -321,8 +329,7 @@ object TransactionSheets {
                         k.toast(if (isTransfer) "Transfer berhasil disimpan." else "Transaksi berhasil disimpan.")
                         host.notifyDataChanged()
                     } else {
-                        hint.text = res.errorSummary().lineSequence().take(2).joinToString(" ")
-                        hint.setTextColor(k.RED)
+                        setHintText(res.errorSummary().lineSequence().take(2).joinToString(" "), k.RED)
                         k.toast("Gagal menyimpan: " + res.errorSummary().lineSequence().first())
                     }
                 }

@@ -1,8 +1,13 @@
 package id.habung.app.ui.common
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.TextView
 import id.habung.app.data.ApiClient
 import id.habung.app.data.ApiResult
@@ -190,6 +195,25 @@ object Ui {
     fun formatDate(date: LocalDate, pattern: String = dateStyle): String =
         date.format(DateTimeFormatter.ofPattern(pattern, Locale("id", "ID")))
 
+    /** Compact transaction timestamp used as the per-row sub-header: "DDMMYYYY, HH:mm:ss". */
+    fun formatDateTimeCompact(value: String?): String {
+        if (value.isNullOrBlank()) return ""
+        val formatter = DateTimeFormatter.ofPattern("ddMMyyyy, HH:mm:ss", Locale.US)
+        return try {
+            Instant.parse(value).atZone(ZoneId.systemDefault()).format(formatter)
+        } catch (_: Exception) {
+            try {
+                java.time.OffsetDateTime.parse(value).atZoneSameInstant(ZoneId.systemDefault()).format(formatter)
+            } catch (_: Exception) {
+                try {
+                    java.time.LocalDateTime.parse(value.take(19)).format(formatter)
+                } catch (_: Exception) {
+                    value
+                }
+            }
+        }
+    }
+
     /** Full Indonesian date, e.g. "21 Desember 2026". */
     fun formatDateFull(date: LocalDate): String = formatDate(date, "dd MMMM yyyy")
 
@@ -250,5 +274,42 @@ object Ui {
         if (v.isNaN() || v.isInfinite()) return "0"
         if (v == Math.floor(v)) return v.toLong().toString()
         return java.lang.String.format(java.util.Locale.US, "%.4f", v).trimEnd('0').trimEnd('.')
+    }
+}
+
+/**
+ * Scroll-progress carousel indicator: a rounded dot/thumb that stretches according to how much
+ * of the carousel is visible and slides as the user scrolls horizontally.
+ */
+class CarouselIndicatorView(context: Context) : View(context) {
+    var scrollFraction: Float = 0f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            invalidate()
+        }
+    var visibleFraction: Float = 0.5f
+        set(value) {
+            field = value.coerceIn(0.08f, 1f)
+            invalidate()
+        }
+    var trackColor: Int = Color.parseColor("#DCE7DE")
+    var thumbColor: Int = Color.parseColor("#082E25")
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = h / 2f
+        paint.color = trackColor
+        canvas.drawRoundRect(RectF(0f, 0f, w, h), r, r, paint)
+        val minThumb = h * 2.2f
+        val thumbW = (w * visibleFraction).coerceAtLeast(minThumb).coerceAtMost(w)
+        val maxOffset = (w - thumbW).coerceAtLeast(0f)
+        val left = maxOffset * scrollFraction
+        rect.set(left, 0f, left + thumbW, h)
+        paint.color = thumbColor
+        canvas.drawRoundRect(rect, r, r, paint)
     }
 }

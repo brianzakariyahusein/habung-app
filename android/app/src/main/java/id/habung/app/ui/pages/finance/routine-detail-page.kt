@@ -216,7 +216,8 @@ class RoutineDetailPage : BasePageFragment() {
         val textCol = k.column()
         val title = Ui.optString(tx, "description").ifBlank { Ui.optString(cat, "name").ifBlank { "Pembayaran" } }
         textCol.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1))
-        val date = Ui.formatDate(Ui.optString(tx, "occurredAt"), "d MMM yyyy")
+        val date = Ui.formatDateTimeCompact(Ui.optString(tx, "occurredAt"))
+            .ifBlank { Ui.formatDate(Ui.optString(tx, "occurredAt"), "d MMM yyyy") }
         val accName = Ui.optString(acc, "name")
         val sub = if (accName.isBlank()) date else "$date · $accName"
         textCol.addView(k.text(sub, 11.5f, k.MUTED, maxLines = 1), k.lp(MATCH, WRAP, mt = 2))

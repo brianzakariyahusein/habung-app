@@ -541,6 +541,7 @@ class AccountDetailPage : BasePageFragment() {
     private var lastAccount: JSONObject? = null
     private var lastTransactions: JSONArray = JSONArray()
     private var loadingNow = false
+    private var historyVisibleCount = 5
 
     override fun reload() {
         if (accountId.isBlank()) accountId = arg("id")
@@ -553,18 +554,15 @@ class AccountDetailPage : BasePageFragment() {
         }
         if (loadingNow) return
         loadingNow = true
-        apiGet("/accounts/$accountId/overview", mapOf("limit" to "5"), useCache = false) { res ->
+        apiGet("/accounts/$accountId/overview", mapOf("limit" to "50"), useCache = false) { res ->
             loadingNow = false
             if (res.ok) {
                 try {
                     val root = res.jsonObject()
                     val account = root.optJSONObject("account") ?: root
                     val txRaw = root.optJSONObject("transactions")?.optJSONArray("data") ?: JSONArray()
-                    // Detail akun shows only the 5 most recent transactions.
-                    val txArr = JSONArray()
-                    for (i in 0 until minOf(txRaw.length(), 5)) txRaw.optJSONObject(i)?.let { txArr.put(it) }
                     lastAccount = account
-                    lastTransactions = txArr
+                    lastTransactions = txRaw
                     render(account)
                 } catch (e: Exception) {
                     k.toast("Data akun tidak dapat dibaca")
@@ -637,7 +635,13 @@ class AccountDetailPage : BasePageFragment() {
         )
         quickActions.forEachIndexed { idx, action ->
             val box = k.column()
-            box.background = k.rect(action.bg, 16f, ripple = true)
+            box.background = k.rect(
+                action.bg,
+                16f,
+                k.tintBg(action.tint, 0.55f),
+                1f,
+                ripple = true,
+            )
             box.gravity = Gravity.CENTER_HORIZONTAL
             box.setPadding(k.dp(6), k.dp(12), k.dp(6), k.dp(12))
             box.addView(
@@ -657,19 +661,30 @@ class AccountDetailPage : BasePageFragment() {
         }
         col.addView(quickRow, k.lp(MATCH, WRAP))
 
-        // Historical transactions for this account (grouped by day like Aktivitas).
+        // Riwayat transaksi akun: daftar datar tanpa header hari/tanggal, 5 item dulu lalu
+        // bisa "Tampilkan lebih banyak" atau ditutup kembali agar halaman tidak terlalu panjang.
         col.addView(k.spacer(20) as View)
+        val uniqueHistory = ArrayList<JSONObject>()
+        val seenTransferGroups = HashSet<String>()
+        for (i in 0 until lastTransactions.length()) {
+            val tx = lastTransactions.optJSONObject(i) ?: continue
+            if (TransferHistoryUi.isDuplicate(tx, seenTransferGroups)) continue
+            uniqueHistory.add(tx)
+        }
+        if (historyVisibleCount > uniqueHistory.size) historyVisibleCount = uniqueHistory.size
+        if (historyVisibleCount < 5) historyVisibleCount = minOf(5, uniqueHistory.size)
+
         val historyHeader = k.row(Gravity.CENTER_VERTICAL)
         historyHeader.addView(k.text("Riwayat transaksi", 18f, k.INK, "bold"), 0, WRAP, 1f)
-        if (lastTransactions.length() > 0) {
-            val badge = k.text("${lastTransactions.length()}", 11f, k.PRIMARY, "bold")
+        if (uniqueHistory.isNotEmpty()) {
+            val badge = k.text("${uniqueHistory.size}", 11f, k.PRIMARY, "bold")
             badge.setPadding(k.dp(9), k.dp(4), k.dp(9), k.dp(4))
             badge.background = k.shape(k.SOFT, 9f)
             historyHeader.addView(badge)
         }
         col.addView(historyHeader, k.lp(MATCH, WRAP, mb = 10))
 
-        if (lastTransactions.length() == 0) {
+        if (uniqueHistory.isEmpty()) {
             val empty = k.card(18f, k.WHITE, 16, 18, k.LINE)
             empty.addView(k.text("Belum ada transaksi", 14f, k.INK, "bold"))
             empty.addView(
@@ -678,56 +693,55 @@ class AccountDetailPage : BasePageFragment() {
             )
             col.addView(empty, MATCH, WRAP)
         } else {
-            val groups = LinkedHashMap<LocalDate, ArrayList<JSONObject>>()
-            val seenTransferGroups = HashSet<String>()
-            for (i in 0 until lastTransactions.length()) {
-                val tx = lastTransactions.optJSONObject(i) ?: continue
-                if (TransferHistoryUi.isDuplicate(tx, seenTransferGroups)) continue
-                groups.getOrPut(txDate(Ui.optString(tx, "occurredAt"))) { ArrayList() }.add(tx)
-            }
-            val today = LocalDate.now()
-            groups.keys.sortedDescending().forEach { date ->
-                val list = groups[date] ?: return@forEach
-                val group = k.column()
-                val header = k.row()
-                header.background = k.topRounded(k.PRIMARY, 18f)
-                header.setPadding(k.dp(16), k.dp(10), k.dp(16), k.dp(10))
-                val dayLabel = when (date) {
-                    today -> "Hari ini"
-                    today.minusDays(1) -> "Kemarin"
-                    else -> when (date.dayOfWeek) {
-                        java.time.DayOfWeek.MONDAY -> "Senin"
-                        java.time.DayOfWeek.TUESDAY -> "Selasa"
-                        java.time.DayOfWeek.WEDNESDAY -> "Rabu"
-                        java.time.DayOfWeek.THURSDAY -> "Kamis"
-                        java.time.DayOfWeek.FRIDAY -> "Jumat"
-                        java.time.DayOfWeek.SATURDAY -> "Sabtu"
-                        else -> "Minggu"
-                    }
-                }
-                header.addView(k.text(dayLabel, 13.5f, k.WHITE, "bold"), 0, WRAP, 1f)
-                header.addView(
-                    k.text(Ui.formatDate(date, "d MMM yyyy"), 11.5f, 0xFFC9E7D4.toInt(), "regular"),
-                )
-                group.addView(header, MATCH, WRAP)
-                val body = k.column()
-                body.background = k.bottomRounded(k.WHITE, 18f)
-                body.setPadding(0, k.dp(4), 0, k.dp(4))
-                list.forEachIndexed { idx, tx ->
+            val historyHolder = k.column()
+            col.addView(historyHolder, MATCH, WRAP)
+            fun renderHistory() {
+                historyHolder.removeAllViews()
+                val visible = uniqueHistory.take(historyVisibleCount.coerceAtLeast(5))
+                val body = k.card(18f, k.WHITE, 0, 4, k.LINE)
+                visible.forEachIndexed { idx, tx ->
                     if (TransferHistoryUi.isTransfer(tx)) {
                         body.addView(TransferHistoryUi.row(host, tx), MATCH, WRAP)
                     } else {
                         body.addView(accountHistoryRow(tx, Ui.optString(a, "name")), MATCH, WRAP)
                     }
-                    if (idx != list.lastIndex) {
+                    if (idx != visible.lastIndex) {
                         val d = View(k.ctx)
                         d.setBackgroundColor(k.LINE)
                         body.addView(d, k.lp(MATCH, 1, ml = 16, mr = 16))
                     }
                 }
-                group.addView(body, MATCH, WRAP)
-                col.addView(group, k.lp(MATCH, WRAP, mt = 12))
+                historyHolder.addView(body, MATCH, WRAP)
+
+                if (uniqueHistory.size > 5) {
+                    val more = visible.size < uniqueHistory.size
+                    val canClose = visible.size > 5
+                    if (more || canClose) {
+                        val actions = k.row(Gravity.CENTER_VERTICAL)
+                        var added = 0
+                        if (more) {
+                            val remaining = uniqueHistory.size - visible.size
+                            val moreBtn = k.btnSoft("Tampilkan lebih banyak ($remaining)", 44) {
+                                historyVisibleCount = (visible.size + 5).coerceAtMost(uniqueHistory.size)
+                                renderHistory()
+                            }
+                            val lp = if (canClose) k.lp(0, k.dp(44), 1f, mr = 6) else k.lp(MATCH, k.dp(44))
+                            actions.addView(moreBtn, lp)
+                            added++
+                        }
+                        if (canClose) {
+                            val closeBtn = k.btnOutline("Tutup", 44, k.INK) {
+                                historyVisibleCount = 5
+                                renderHistory()
+                            }
+                            val lp = if (added > 0) k.lp(0, k.dp(44), 1f, ml = 6) else k.lp(MATCH, k.dp(44))
+                            actions.addView(closeBtn, lp)
+                        }
+                        historyHolder.addView(actions, k.lp(MATCH, WRAP, mt = 10))
+                    }
+                }
             }
+            renderHistory()
         }
 
         attachRoot(scroll)
@@ -761,7 +775,9 @@ class AccountDetailPage : BasePageFragment() {
         textCol.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1))
         val catName = Ui.optString(cat, "name").takeIf { it.isNotBlank() }
         val counterpartName = Ui.optString(counterpart, "name")
+        val occurredLabel = Ui.formatDateTimeCompact(Ui.optString(tx, "occurredAt"))
         val sub = when {
+            occurredLabel.isNotBlank() -> occurredLabel
             counterpartName.isNotBlank() && type.uppercase() == "TRANSFER_OUT" -> "$accountName → $counterpartName"
             counterpartName.isNotBlank() && type.uppercase() == "TRANSFER_IN" -> "$counterpartName → $accountName"
             else -> TxFormat.subtitle(type, accountName, catName)

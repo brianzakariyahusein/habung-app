@@ -329,7 +329,7 @@ class ActivityFragment : BasePageFragment() {
             val group = k.column()
             // header strip
             val header = k.row()
-            header.background = k.topRounded(k.PRIMARY, 18f)
+            header.background = k.topRounded(k.PRIMARY, 18f, k.LINE, 1f)
             header.setPadding(k.dp(16), k.dp(10), k.dp(16), k.dp(10))
             val dayLabel = when (date) {
                 today -> "Hari ini"
@@ -341,7 +341,7 @@ class ActivityFragment : BasePageFragment() {
             group.addView(header, MATCH, WRAP)
             // white body
             val body = k.column()
-            body.background = k.bottomRounded(k.WHITE, 18f)
+            body.background = k.bottomRounded(k.WHITE, 18f, k.LINE, 1f)
             body.setPadding(0, k.dp(4), 0, k.dp(4))
             list.forEachIndexed { idx, tx ->
                 if (TransferHistoryUi.isTransfer(tx)) {
@@ -374,7 +374,10 @@ class ActivityFragment : BasePageFragment() {
         val title = Ui.optString(tx, "description").ifBlank { Ui.optString(cat, "name").orEmpty().ifBlank { "Transaksi" } }
         col.addView(k.text(title, 13.5f, k.INK, "bold", maxLines = 1))
         val counterpartName = Ui.optString(tx.optJSONObject("transferCounterpart"), "name")
-        val sub = if (counterpartName.isNotBlank() && type.uppercase().startsWith("TRANSFER")) {
+        val occurredLabel = Ui.formatDateTimeCompact(Ui.optString(tx, "occurredAt"))
+        val sub = if (occurredLabel.isNotBlank()) {
+            occurredLabel
+        } else if (counterpartName.isNotBlank() && type.uppercase().startsWith("TRANSFER")) {
             val own = Ui.optString(acc, "name")
             if (type.uppercase() == "TRANSFER_OUT") "$own → $counterpartName" else "$counterpartName → $own"
         } else {

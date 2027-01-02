@@ -85,6 +85,8 @@ class MainActivity : AppCompatActivity() {
     private var navMenuSerial: Int = 0
     /** Timestamp of the last automatic capture/sync refresh so foreground resumes stay light. */
     private var lastCaptureRefreshAt: Long = 0L
+    /** Current system navigation bar / home indicator inset height, used for the (+) menu anchor. */
+    private var navBarInsetBottomPx: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,16 +102,30 @@ class MainActivity : AppCompatActivity() {
         }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        // Inset the shell below the status bar and above the navigation bar / keyboard.
+        // Inset the shell below the status bar. The bottom area is handled by the bottom
+        // navigation background itself (extending behind the gesture pill / 3-button nav) or
+        // by the page container when the bottom nav is hidden, so the system indicator keeps
+        // the same background colour as the navbar/app.
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             if (shellMode) {
                 val bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
                 )
+                val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
                 val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-                v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+                val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0
+                val navInset = if (imeVisible) 0 else navBars.bottom
+                navBarInsetBottomPx = navInset
+                v.setPadding(bars.left, bars.top, bars.right, if (imeVisible) ime.bottom else 0)
+                binding.bottomNav.setBottomInset(navInset)
+                val bottomNavShowing = binding.bottomNav.visibility == View.VISIBLE
+                val pageBottom = if (imeVisible || bottomNavShowing) 0 else bars.bottom
+                binding.pageContainer.setPadding(0, 0, 0, pageBottom)
             } else {
+                navBarInsetBottomPx = 0
                 v.setPadding(0, 0, 0, 0)
+                binding.bottomNav.setBottomInset(0)
+                binding.pageContainer.setPadding(0, 0, 0, 0)
             }
             insets
         }
@@ -366,6 +382,7 @@ class MainActivity : AppCompatActivity() {
         val navTab = (fragment as? ChromeAware)?.navTab() ?: currentTab
         binding.bottomNav.setActiveTab(navTab)
         if (chrome.topBar || chrome.bottomNav) applyShellSystemBars()
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     // ---------------- bottom-nav (+) radial quick menu ----------------
@@ -407,8 +424,9 @@ class MainActivity : AppCompatActivity() {
         val contentH = (binding.root.height - binding.root.paddingTop - binding.root.paddingBottom).toFloat()
         if (contentW <= 0f || contentH <= 0f) return
         val cx = contentW / 2f
-        // Center of the (+) circle: bottom margin 12dp + nav height 75dp - half of the 46dp button.
-        val cy = contentH - k.dpf(NAV_ADD_CENTER_FROM_BOTTOM_DP)
+        // Center of the (+) circle: nav height 66dp - half of the 46dp button, above the
+        // system navigation bar inset that is padded inside the bottom nav background.
+        val cy = contentH - navBarInsetBottomPx - k.dpf(NAV_ADD_CENTER_FROM_BOTTOM_DP)
         val serial = ++navMenuSerial
 
         overlay.animate().cancel()
@@ -695,8 +713,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_TAB = "current_tab"
-        /** Distance of the (+) button center from the bottom of the shell content area (12 + 75 - 23). */
-        private const val NAV_ADD_CENTER_FROM_BOTTOM_DP = 64f
+        /** Distance of the (+) button center from the bottom of the shell content area (half of 66dp). */
+        private const val NAV_ADD_CENTER_FROM_BOTTOM_DP = 33f
         private const val CAPTURE_REFRESH_INTERVAL_MS = 45_000L
     }
 }
